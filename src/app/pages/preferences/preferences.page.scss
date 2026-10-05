@@ -1,0 +1,88 @@
+.brand-bar {
+  --background: var(--ion-background-color);
+  border-bottom: 3px solid var(--ion-color-secondary);
+}
+
+.wrap {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 195, 0, 0.16);
+  color: #7a1010;
+  font-size: 13px;
+
+  ion-icon {
+    flex: 0 0 auto;
+    font-size: 18px;
+  }
+}
+
+.panel {
+  margin-bottom: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--ion-card-background, #fff);
+  box-shadow: 0 6px 20px rgba(43, 33, 24, 0.06);
+
+  h3 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  ion-chip {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  ion-toggle {
+    flex: 0 0 auto;
+    margin-left: auto;
+    --handle-background: var(--ion-color-primary);
+    --handle-box-shadow: none;
+  }
+}
+
+.muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ion-color-medium);
+}
+
+.error {
+  margin: 0 0 10px;
+  color: var(--ion-color-primary);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  // Phone: two expand="block" buttons split ~328px, wrapping "Save preferences"
+  // onto two lines. A 150px basis stacks them when they cannot both fit.
+  flex-wrap: wrap;
+
+  ion-button { flex: 1 1 150px; }
+}

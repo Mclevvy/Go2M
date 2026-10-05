@@ -1,0 +1,174 @@
+.shell {
+  display: flex;
+  min-height: 100%;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 210px;
+  flex: 0 0 auto;
+  padding: 12px 8px;
+  background: var(--ion-card-background, #fff);
+  border-right: 1px solid rgba(43, 33, 24, 0.08);
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ion-color-dark);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &.active {
+      background: rgba(214, 40, 40, 0.1);
+      color: var(--ion-color-primary);
+    }
+  }
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 16px;
+  // Laptop: uncapped this ran to ~1070px with ~1038px table rows and six
+  // approval cards in a single line. Admin earns more width than the 720px
+  // settings cap, but not the whole remainder of a wide screen.
+  max-width: 1100px;
+  margin-inline: auto;
+
+  h1 {
+    margin: 4px 0 14px;
+    font-size: 1.25rem;
+    font-weight: 800;
+  }
+}
+
+.center { display: flex; justify-content: center; padding: 24px; }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--ion-card-background, #fff);
+  box-shadow: 0 4px 14px rgba(43, 33, 24, 0.07);
+
+  span { font-size: 12px; color: var(--ion-color-medium); }
+  strong { font-size: 1.6rem; font-weight: 800; }
+  &.warn strong { color: var(--ion-color-primary); }
+}
+
+.row {
+  margin: 10px 0;
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(43, 33, 24, 0.07);
+
+  ion-card-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ion-color-medium);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+
+  ion-button { --border-radius: 10px; }
+  ion-select { max-width: 160px; }
+}
+
+.add-row {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.stars {
+  display: inline-flex;
+  gap: 1px;
+  color: #d99a00;
+
+  ion-icon { font-size: 14px; }
+}
+
+.comment { margin: 0 0 8px; }
+
+.reply {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ion-color-light);
+  font-size: 13px;
+}
+
+.hint { margin-top: 14px; font-size: 13px; color: var(--ion-color-medium); }
+
+.note {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(35, 155, 86, 0.12);
+  color: #1b7a43;
+  font-size: 13px;
+}
+
+.problem {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(214, 40, 40, 0.12);
+  color: var(--ion-color-danger);
+  font-size: 13px;
+}
+
+@media (max-width: 767px) {
+  .shell { flex-direction: column; }
+
+  .side {
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid rgba(43, 33, 24, 0.08);
+
+    button { white-space: nowrap; }
+  }
+}
+
+.revisions {
+  border-left: 3px solid var(--ion-color-light-shade, #dcdfe4);
+  padding-left: 10px;
+  margin: 8px 0;
+}
+
+.flagged {
+  border-left: 4px solid var(--ion-color-danger, #d62828);
+}

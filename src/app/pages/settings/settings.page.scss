@@ -1,0 +1,150 @@
+.shell { display: flex; min-height: 100%; }
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 190px;
+  flex: 0 0 auto;
+  padding: 12px 8px;
+  background: var(--ion-card-background, #fff);
+  border-right: 1px solid rgba(128, 128, 128, 0.2);
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ion-text-color);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &.active {
+      background: rgba(214, 40, 40, 0.12);
+      color: var(--ion-color-primary);
+    }
+  }
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 16px;
+  max-width: 720px;
+  // Laptop: the shell is a row and this was left-aligned, so the 720px cap left
+  // ~370px of empty space on the right of the content. Centring it in the space
+  // the side rail leaves keeps the split balanced.
+  margin-inline: auto;
+}
+
+h1 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 800; }
+h2 { margin: 22px 0 8px; font-size: 1rem; font-weight: 700; }
+.sub { color: var(--ion-color-medium); font-size: 13px; line-height: 1.5; }
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--ion-color-light);
+
+  h2 { margin: 0; font-size: 1.05rem; }
+  p { margin: 2px 0 6px; color: var(--ion-color-medium); font-size: 13px; }
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ion-color-primary);
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: var(--ion-color-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--ion-color-light);
+
+  strong { font-size: 1.3rem; font-weight: 800; }
+  span { font-size: 11px; color: var(--ion-color-medium); }
+}
+
+.rules {
+  margin: 8px 0;
+  padding-left: 20px;
+  color: var(--ion-color-medium);
+  font-size: 13px;
+}
+
+.good { color: var(--ion-color-success); font-size: 13px; }
+
+.answer { margin: 0 0 12px; padding: 0 16px 8px; color: var(--ion-color-medium); font-size: 14px; line-height: 1.55; }
+
+.danger {
+  padding: 14px;
+  border: 1px solid var(--ion-color-danger);
+  border-radius: 14px;
+
+  p {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 12px;
+    color: var(--ion-color-danger);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+
+.note {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(35, 155, 86, 0.14);
+  color: #1b7a43;
+  font-size: 13px;
+}
+
+.problem {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(214, 40, 40, 0.12);
+  color: var(--ion-color-danger);
+  font-size: 13px;
+}
+
+.center { display: flex; justify-content: center; padding: 20px; }
+
+@media (max-width: 767px) {
+  .shell { flex-direction: column; }
+  .side { flex-direction: row; width: auto; overflow-x: auto; border-right: 0; }
+  .side button { white-space: nowrap; }
+}

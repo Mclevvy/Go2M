@@ -1,0 +1,490 @@
+import {
+  OpeningPeriod, isOpenAt, normalizeOpeningHours,
+} from './hours.util';
+
+export type Role = 'customer' | 'restaurant' | 'admin';
+
+export interface Review {
+  id: string;
+  authorId: string;
+  authorName: string;
+  /** Mandatory overall rating for the whole visit. */
+  rating: number;
+  /** Optional aspect scores. Absent means the customer did not rate that aspect. */
+  food?: number;
+  serviceRating?: number;
+  valueRating?: number;
+  tags: string[];
+  comment: string;
+  /** Optional customer photo, already downsampled and uploaded. */
+  photo?: string;
+  /** Every attached photo. `photo` stays the first one for older renderers. */
+  photos?: string[];
+  createdAt: number;
+  /** Set by the first edit. Public cards show only the date, never the history. */
+  updatedAt?: number;
+  /** How many times this review has been edited. Names the revision document. */
+  editCount?: number;
+  reply?: string;
+  repliedAt?: number;
+}
+
+/**
+ * A past version of a review, kept privately for moderation. Only the author
+ * writes these and only admins read them, so nothing renders this in the app.
+ */
+export interface ReviewRevision {
+  id: string;
+  rating: number;
+  food?: number;
+  serviceRating?: number;
+  valueRating?: number;
+  tags: string[];
+  comment: string;
+  createdAt: number;
+  savedAt: number;
+}
+
+/** The caller's pointer to a review they wrote, for the My Reviews list. */
+export interface MyReviewRef {
+  restaurantId: string;
+  restaurantName: string;
+  rating: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const REVIEW_TAGS = ['Affordable', 'Good food', 'Friendly', 'Clean', 'Convenient'];
+
+/** Ionicon paired with each review tag chip. */
+export const REVIEW_TAG_ICONS: Record<string, string> = {
+  Affordable: 'thumbs-up-outline',
+  'Good food': 'fast-food-outline',
+  Friendly: 'happy-outline',
+  Clean: 'sparkles-outline',
+  Convenient: 'location-outline',
+};
+
+export function reviewTagIcon(tag: string): string {
+  return REVIEW_TAG_ICONS[tag] ?? 'pricetag-outline';
+}
+
+/**
+ * A restaurant document ID is its owner's UID, so the owner is the one case
+ * where the author and restaurant IDs are identical.
+ */
+export function canReviewListing(
+  restaurantId: string | null | undefined,
+  uid: string | null | undefined,
+): boolean {
+  return !!restaurantId && !!uid && restaurantId !== uid;
+}
+
+/**
+ * Review documents are keyed by the author's uid at
+ * restaurants/{rid}/reviews/{uid}, so ownership needs plain equality rather than
+ * the string matching a composite id would need. Mirrors the rules, so client and
+ * server agree.
+ */
+export function isOwnReviewDocId(docId: string, uid: string): boolean {
+  return !!uid && !!docId && docId === uid;
+}
+
+/** The document id of a review revision is the edit count it was archived under. */
+export function reviewRevisionId(editCount: number): string {
+  return String(Math.max(0, Math.floor(Number(editCount) || 0)));
+}
+
+export interface Promotion {
+  id: string;
+  title: string;
+  discount: string;
+  foodItem: string;
+  terms: string;
+  startAt: number;
+  endAt: number;
+}
+
+export interface ReviewDraft {
+  rating: number;
+  /** 0 means the customer skipped this aspect, which is stored as absent. */
+  food?: number;
+  serviceRating?: number;
+  valueRating?: number;
+  tags: string[];
+  comment: string;
+}
+
+/** Ratings are 1-5 stars; 0 means absent (legacy/malformed doc). */
+export function clampRating(value: unknown): number {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(5, Math.max(1, Math.round(n)));
+}
+
+/** Firestore rules cap the photos list at the same number. */
+export const MAX_REVIEW_PHOTOS = 6;
+
+/**
+ * Normalises anything photo-shaped into the stored list: a bare string (older
+ * docs and single-photo callers), a list, or nothing. Values are clamped to the
+ * 1024-character URL the rules allow and trimmed to the cap so a tampered client
+ * cannot blow up a document.
+ */
+export function photoList(input: unknown): string[] {
+  const raw = Array.isArray(input) ? input : typeof input === 'string' && input ? [input] : [];
+  return raw
+    .filter((u): u is string => typeof u === 'string' && !!u.trim())
+    .map(u => u.trim().slice(0, 1024))
+    .slice(0, MAX_REVIEW_PHOTOS);
+}
+
+/** Every photo on a review, so one renderer covers old single-photo docs too. */
+export function reviewPhotos(r: { photo?: string; photos?: string[] } | null | undefined): string[] {
+  return photoList(r?.photos?.length ? r.photos : r?.photo);
+}
+
+export function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** A dish kept in users/{uid}/dishFavorites so it survives menu edits. */
+export interface DishFavorite {
+  key: string;
+  restaurantId: string;
+  restaurantName: string;
+  itemId: string;
+  name: string;
+  photo: string;
+  price: number;
+}
+
+export function dishFavoriteKey(restaurantId: string, itemId: string): string {
+  return `${restaurantId}_${itemId}`;
+}
+
+export const REPORT_REASONS = [
+  'Wrong location',
+  'Wrong menu',
+  'Wrong price',
+  'Restaurant closed',
+  'Fake listing',
+  'Inappropriate content',
+] as const;
+
+/**
+ * Why a restaurant is reporting a customer's review. These describe the review
+ * rather than the listing, so they are deliberately separate from REPORT_REASONS.
+ */
+export const REVIEW_REPORT_REASONS = [
+  'Spam or advertising',
+  'Abusive or hateful',
+  'Private information',
+  'Not about this restaurant',
+  'Fake or misleading',
+  'Copyrighted photo',
+  'Other',
+] as const;
+
+export type ReviewReportReason = typeof REVIEW_REPORT_REASONS[number];
+
+export interface ReviewReport {
+  id: string;
+  restaurantId: string;
+  restaurantName: string;
+  /** The review author's uid, which is also the review document id. */
+  reviewId: string;
+  authorId: string;
+  authorName: string;
+  reason: string;
+  detail: string;
+  status: 'open' | 'resolved';
+  createdAt: number;
+  resolvedAt?: number;
+}
+
+/**
+ * One report per restaurant per review. The id shape means re-reporting overwrites
+ * the restaurant's own report rather than adding a second queue entry, which also
+ * lets the dashboard show a single "reported" state per review.
+ */
+export function reviewReportId(restaurantId: string, reviewId: string): string {
+  return `${restaurantId}_${reviewId}`;
+}
+
+export function docToReviewReport(id: string, d: any): ReviewReport {
+  return {
+    id,
+    restaurantId: d.restaurantId ?? '',
+    restaurantName: d.restaurantName ?? '',
+    reviewId: d.reviewId ?? '',
+    authorId: d.authorId ?? '',
+    authorName: d.authorName ?? 'Customer',
+    reason: d.reason ?? '',
+    detail: d.detail ?? '',
+    status: d.status === 'resolved' ? 'resolved' : 'open',
+    createdAt: toMillis(d.createdAt),
+    resolvedAt: d.resolvedAt?.toMillis?.() ?? (typeof d.resolvedAt === 'number' ? d.resolvedAt : undefined),
+  };
+}
+
+export interface UserPreferences {
+  cravings: string[];
+  maxPrice: number;
+  maxDistance: number;
+  openOnly: boolean;
+  /** Set once the user finishes the welcome flow. */
+  onboarded?: boolean;
+}
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  cravings: [],
+  maxPrice: 0,
+  maxDistance: 0,
+  openOnly: false,
+};
+
+export interface Coords { lat: number; lng: number; }
+
+export interface MenuItem {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  available?: boolean;
+  photo?: string;
+  addons?: string[];
+  allergens?: string[];
+}
+
+export interface Place {
+  id: string;
+  name: string;
+  address: string;
+  contact?: string;
+  description: string;
+  tags: string[];
+  priceLevel: 1 | 2 | 3;
+  /** Manual status is only a fallback for listings without a weekly schedule. */
+  openNow: boolean;
+  /** Weekly day ranges are the source of truth when present. */
+  hours?: OpeningPeriod[];
+  lat: number;
+  lng: number;
+  distanceM: number;
+  rating?: number;
+  ratingCount?: number;
+  category?: string;
+  logo?: string;
+  coverPhoto?: string;
+  promo?: string;
+  createdAt?: number;
+  /** Set by the admin console. Restaurants created before moderation existed are treated as approved. */
+  status?: 'pending' | 'approved' | 'rejected' | 'suspended';
+  verified?: boolean;
+}
+
+export type PlaceInput = Omit<Place, 'id' | 'distanceM'>;
+
+export const CRAVINGS = [
+  'Filipino', 'Chicken', 'Burgers', 'Pizza', 'Noodles', 'Rice Meals', 'Steak',
+  'Seafood', 'Coffee', 'Drinks', 'Dessert', 'Grill', 'Healthy',
+];
+
+/** Ionicon per craving, used for the category tiles. */
+export const CRAVING_ICON: Record<string, string> = {
+  Filipino: 'restaurant-outline',
+  Chicken: 'egg-outline',
+  Burgers: 'fast-food-outline',
+  Pizza: 'pizza-outline',
+  Noodles: 'restaurant-outline',
+  'Rice Meals': 'nutrition-outline',
+  Steak: 'flame-outline',
+  Seafood: 'fish-outline',
+  Coffee: 'cafe-outline',
+  Drinks: 'beer-outline',
+  Dessert: 'ice-cream-outline',
+  Grill: 'fast-food-outline',
+  Healthy: 'leaf-outline',
+};
+
+export const MENU_CATEGORIES = ['Featured', 'Meals', 'Burgers', 'Chicken', 'Drinks', 'Desserts', 'Others'];
+
+export function docToPlace(id: string, d: any, distanceM = 0, now = new Date()): Place {
+  const hours = normalizeOpeningHours(d.hours);
+  return {
+    id,
+    name: d.name ?? '',
+    address: d.address ?? '',
+    contact: d.contact ?? '',
+    description: d.description ?? '',
+    tags: d.tags ?? [],
+    priceLevel: d.priceLevel ?? 1,
+    hours,
+    openNow: hours.length > 0 ? isOpenAt(hours, now) : !!d.openNow,
+    lat: d.lat,
+    lng: d.lng,
+    distanceM,
+    rating: clampRating(d.rating) || undefined,
+    ratingCount: Math.max(0, Math.floor(Number(d.ratingCount) || 0)) || undefined,
+    category: d.category ?? '',
+    logo: d.logo ?? '',
+    coverPhoto: d.coverPhoto ?? '',
+    promo: d.promo ?? '',
+    createdAt: d.createdAt?.toMillis?.() ?? (typeof d.createdAt === 'number' ? d.createdAt : undefined),
+    status: d.status ?? 'approved',
+    verified: !!d.verified,
+  };
+}
+
+/** Turns a comma-separated owner field into a bounded Firestore array. */
+export function splitList(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return value
+    .split(/[\n,]+/)
+    .map(part => part.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+export function docToMenuItem(id: string, d: any): MenuItem {
+  return {
+    id,
+    name: d.name ?? '',
+    description: d.description ?? '',
+    price: Number(d.price ?? 0),
+    category: d.category ?? 'Meals',
+    available: d.available !== false,
+    photo: d.photo ?? '',
+    addons: d.addons ?? [],
+    allergens: d.allergens ?? [],
+  };
+}
+
+export function docToReview(id: string, d: any): Review {
+  const photos = photoList(d.photos?.length ? d.photos : d.photo);
+  // An aspect the customer skipped stays undefined rather than falling back to the
+  // overall rating. Defaulting it would invent a score nobody gave and would drag
+  // the aspect average toward the overall one.
+  const aspect = (value: unknown): number | undefined =>
+    clampRating(value) || undefined;
+  return {
+    id,
+    authorId: d.authorId ?? '',
+    authorName: d.authorName ?? 'Customer',
+    rating: clampRating(d.rating),
+    food: aspect(d.food),
+    serviceRating: aspect(d.serviceRating ?? d.service),
+    valueRating: aspect(d.valueRating ?? d.value),
+    tags: d.tags ?? [],
+    comment: d.comment ?? '',
+    photo: photos[0] ?? '',
+    photos,
+    createdAt: toMillis(d.createdAt),
+    updatedAt: d.updatedAt?.toMillis?.() ?? (typeof d.updatedAt === 'number' ? d.updatedAt : undefined),
+    editCount: Math.max(0, Math.floor(Number(d.editCount) || 0)),
+    reply: d.reply ?? '',
+    repliedAt: d.repliedAt?.toMillis?.() ?? (typeof d.repliedAt === 'number' ? d.repliedAt : undefined),
+  };
+}
+
+export function docToMyReviewRef(id: string, d: any): MyReviewRef {
+  return {
+    restaurantId: id,
+    restaurantName: d.restaurantName ?? '',
+    rating: clampRating(d.rating),
+    createdAt: toMillis(d.createdAt),
+    updatedAt: toMillis(d.updatedAt ?? d.createdAt),
+  };
+}
+
+export function docToReviewRevision(id: string, d: any): ReviewRevision {
+  return {
+    id,
+    rating: clampRating(d.rating),
+    food: clampRating(d.food) || undefined,
+    serviceRating: clampRating(d.serviceRating) || undefined,
+    valueRating: clampRating(d.valueRating) || undefined,
+    tags: d.tags ?? [],
+    comment: d.comment ?? '',
+    createdAt: toMillis(d.createdAt),
+    savedAt: toMillis(d.savedAt),
+  };
+}
+
+function toMillis(value: unknown): number {
+  const stamp = value as { toMillis?: () => number } | number | null | undefined;
+  if (typeof stamp === 'number') return stamp;
+  return typeof stamp?.toMillis === 'function' ? stamp.toMillis() : 0;
+}
+
+/**
+ * An aspect is only worth showing once enough customers have rated it. Below the
+ * floor a single 5-star review would otherwise read as a fact about the restaurant.
+ * Owners see the true numbers regardless, since a two-review signal is useful to
+ * them and useless to a diner.
+ */
+export const ASPECT_MIN_RATINGS = 3;
+
+export interface ReviewAverages {
+  overall: number;
+  overallCount: number;
+  food: number;
+  foodCount: number;
+  service: number;
+  serviceCount: number;
+  value: number;
+  valueCount: number;
+  count: number;
+}
+
+const ASPECTS = ['food', 'serviceRating', 'valueRating'] as const;
+
+/**
+ * The single source of rating truth: the listing aggregate, the profile summary and
+ * the owner dashboard all read from here rather than averaging independently.
+ *
+ * Each aspect averages over only the reviews that actually carry that aspect, so
+ * `foodCount` can be far lower than `count`. An aspect nobody rated stays 0.
+ */
+export function reviewAverages(reviews: Review[]): ReviewAverages {
+  const valid = reviews.filter(r => r.rating >= 1);
+  const out: ReviewAverages = {
+    overall: 0, overallCount: 0,
+    food: 0, foodCount: 0,
+    service: 0, serviceCount: 0,
+    value: 0, valueCount: 0,
+    count: valid.length,
+  };
+  if (!valid.length) return out;
+
+  out.overallCount = valid.length;
+  out.overall = round1(valid.reduce((acc, r) => acc + r.rating, 0) / valid.length);
+
+  for (const aspect of ASPECTS) {
+    const scored = valid.filter(r => (r[aspect] ?? 0) >= 1);
+    if (!scored.length) continue;
+    out[`${aspect === 'serviceRating' ? 'service' : aspect === 'valueRating' ? 'value' : 'food'}Count`] = scored.length;
+    out[aspect === 'serviceRating' ? 'service' : aspect === 'valueRating' ? 'value' : 'food'] =
+      round1(scored.reduce((acc, r) => acc + (r[aspect] ?? 0), 0) / scored.length);
+  }
+  return out;
+}
+
+/** Whether an aspect average is backed by enough reviews to show to customers. */
+export function aspectIsPublic(count: number): boolean {
+  return count >= ASPECT_MIN_RATINGS;
+}
+
+export function docToPromotion(id: string, d: any): Promotion {
+  return {
+    id,
+    title: d.title ?? '',
+    discount: d.discount ?? '',
+    foodItem: d.foodItem ?? '',
+    terms: d.terms ?? '',
+    startAt: d.startAt ?? 0,
+    endAt: d.endAt ?? 0,
+  };
+}

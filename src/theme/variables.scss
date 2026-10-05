@@ -1,2 +1,164 @@
+// Go2M theme - High-contrast, warm color palette
 // For information on how to create your own theme, please refer to:
 // https://ionicframework.com/docs/theming/
+
+:root {
+  --ion-font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Brand red / primary */
+  --ion-color-primary: #da291c;
+  --ion-color-primary-rgb: 218, 41, 28;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #c42519;
+  --ion-color-primary-tint: #e03f33;
+
+  /* Brand yellow / secondary */
+  --ion-color-secondary: #ffc72c;
+  --ion-color-secondary-rgb: 255, 199, 44;
+  --ion-color-secondary-contrast: #1a1a1a;
+  --ion-color-secondary-contrast-rgb: 26, 26, 26;
+  --ion-color-secondary-shade: #e0af27;
+  --ion-color-secondary-tint: #ffdc41;
+
+  /* Brand yellow / tertiary */
+  --ion-color-tertiary: #ffc72c;
+  --ion-color-tertiary-rgb: 255, 199, 44;
+  --ion-color-tertiary-contrast: #1a1a1a;
+  --ion-color-tertiary-contrast-rgb: 26, 26, 26;
+  --ion-color-tertiary-shade: #e0af27;
+  --ion-color-tertiary-tint: #ffdc41;
+
+  --ion-color-success: #1b7f3b;
+  --ion-color-success-rgb: 27, 127, 59;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #187034;
+  --ion-color-success-tint: #328c4e;
+
+  --ion-color-warning: #ffc72c;
+  --ion-color-warning-rgb: 255, 199, 44;
+  --ion-color-warning-contrast: #1a1a1a;
+  --ion-color-warning-contrast-rgb: 26, 26, 26;
+  --ion-color-warning-shade: #e0af27;
+  --ion-color-warning-tint: #ffdc41;
+
+  --ion-color-danger: #e01b24;
+  --ion-color-danger-rgb: 224, 27, 36;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #c51820;
+  --ion-color-danger-tint: #e3323a;
+
+  --ion-color-medium: #8a8178;
+  --ion-color-medium-rgb: 138, 129, 120;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-medium-contrast-rgb: 255, 255, 255;
+  --ion-color-medium-shade: #797169;
+  --ion-color-medium-tint: #968e86;
+
+  --ion-color-light: #f7f7f7;
+  --ion-color-light-rgb: 247, 247, 247;
+  --ion-color-light-contrast: #121212;
+  --ion-color-light-contrast-rgb: 18, 18, 18;
+  --ion-color-light-shade: #d9d9d9;
+  --ion-color-light-tint: #f8f8f8;
+
+  --ion-color-dark: #1a1a1a;
+  --ion-color-dark-rgb: 26, 26, 26;
+  --ion-color-dark-contrast: #ffffff;
+  --ion-color-dark-contrast-rgb: 255, 255, 255;
+  --ion-color-dark-shade: #171717;
+  --ion-color-dark-tint: #313131;
+}
+
+body {
+  font-family: var(--ion-font-family);
+  background-color: var(--ion-color-light); /* use light mode bg for warm app feel */
+}
+
+/**
+ * Dark theme.
+ *
+ * This file is loaded after @ionic/angular/css/palettes/dark.class.css, and the
+ * `:root` block above has the same specificity as `.ion-palette-dark`, so the
+ * brand values used to win and dark mode never really applied: --ion-color-light
+ * stayed #f7f7f7 while --ion-text-color became #ffffff, which rendered white
+ * text on white cards. Redefining the variables here fixes that.
+ *
+ * `:root.ion-palette-dark` is used rather than `.ion-palette-dark` so it also
+ * outranks Ionic's own `.ion-palette-dark.md` / `.ios` mode variants.
+ */
+:root.ion-palette-dark {
+  /* Brand red, lightened so it stays legible on a dark surface. */
+  --ion-color-primary: #f2544a;
+  --ion-color-primary-rgb: 242, 84, 74;
+  --ion-color-primary-contrast: #1a0505;
+  --ion-color-primary-contrast-rgb: 26, 5, 5;
+  --ion-color-primary-shade: #d54a41;
+  --ion-color-primary-tint: #f3655c;
+
+  /* Brand yellow keeps its contrast colour dark, not black, to avoid glare. */
+  --ion-color-secondary: #ffc72c;
+  --ion-color-secondary-rgb: 255, 199, 44;
+  --ion-color-secondary-contrast: #1a1a1a;
+  --ion-color-secondary-contrast-rgb: 26, 26, 26;
+  --ion-color-secondary-shade: #e0af27;
+  --ion-color-secondary-tint: #ffdc41;
+
+  --ion-color-tertiary: #ffc72c;
+  --ion-color-tertiary-rgb: 255, 199, 44;
+  --ion-color-tertiary-contrast: #1a1a1a;
+  --ion-color-tertiary-contrast-rgb: 26, 26, 26;
+  --ion-color-tertiary-shade: #e0af27;
+  --ion-color-tertiary-tint: #ffdc41;
+
+  /* Status colours need lifting against #121212 or they read as muddy. */
+  --ion-color-success: #3fbf68;
+  --ion-color-success-rgb: 63, 191, 104;
+  --ion-color-success-contrast: #04180b;
+  --ion-color-success-contrast-rgb: 4, 24, 11;
+  --ion-color-success-shade: #37a85b;
+  --ion-color-success-tint: #52c576;
+
+  --ion-color-warning: #ffc72c;
+  --ion-color-warning-rgb: 255, 199, 44;
+  --ion-color-warning-contrast: #1a1a1a;
+  --ion-color-warning-contrast-rgb: 26, 26, 26;
+  --ion-color-warning-shade: #e0af27;
+  --ion-color-warning-tint: #ffdc41;
+
+  --ion-color-danger: #ff5a5f;
+  --ion-color-danger-rgb: 255, 90, 95;
+  --ion-color-danger-contrast: #1a0506;
+  --ion-color-danger-contrast-rgb: 26, 5, 6;
+  --ion-color-danger-shade: #e04f53;
+  --ion-color-danger-tint: #ff6b70;
+
+  --ion-color-medium: #9b938a;
+  --ion-color-medium-rgb: 155, 147, 138;
+  --ion-color-medium-contrast: #121212;
+  --ion-color-medium-contrast-rgb: 18, 18, 18;
+  --ion-color-medium-shade: #88817a;
+  --ion-color-medium-tint: #a59e95;
+
+  /*
+   * The app uses "light" as its surface colour and "dark" as its body text, so
+   * these two swap roles when the palette inverts. Every component that paints
+   * `background: var(--ion-color-light)` or sets `color: var(--ion-color-dark)`
+   * then follows the theme without any per-component dark rules.
+   */
+  --ion-color-light: #1c1c1e;
+  --ion-color-light-rgb: 28, 28, 30;
+  --ion-color-light-contrast: #ffffff;
+  --ion-color-light-contrast-rgb: 255, 255, 255;
+  --ion-color-light-shade: #191a1c;
+  --ion-color-light-tint: #333336;
+
+  --ion-color-dark: #f2efec;
+  --ion-color-dark-rgb: 242, 239, 236;
+  --ion-color-dark-contrast: #121212;
+  --ion-color-dark-contrast-rgb: 18, 18, 18;
+  --ion-color-dark-shade: #d5d2d0;
+  --ion-color-dark-tint: #f3f1ef;
+}

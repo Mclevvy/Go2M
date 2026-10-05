@@ -1,0 +1,56 @@
+// ---------- mobile: bottom tab bar ----------
+ion-tab-bar {
+  --background: var(--ion-card-background, #fff);
+  --border: none;
+  --color: #8a8178;
+  --color-selected: var(--ion-color-primary);
+  border-radius: 24px;
+  margin: 0 16px 16px;
+  height: 64px;
+  bottom: 16px;
+  position: absolute;
+  width: calc(100% - 32px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+
+  ion-tab-button {
+    --indicator-color: var(--ion-color-secondary);
+    --indicator-box-shadow: 0 2px 6px rgba(255, 199, 44, 0.45);
+    --padding-top: 4px;
+    --padding-bottom: 4px;
+    font-size: 11px;
+    font-weight: 600;
+
+    ion-icon { font-size: 22px; }
+
+    &.tab-selected ion-icon {
+      animation: go2m-pop-in 0.3s cubic-bezier(0.2, 0.7, 0.3, 1.2) backwards;
+    }
+  }
+}
+
+// The bar is used at every width now, so keep it a sensible size on wide screens
+// instead of stretching one row across the whole viewport.
+//
+// This used to centre with left:50% + translateX(-50%) and width:auto. That
+// relies on the bar's offset parent being the full viewport; when that
+// assumption does not hold (preview iframes, WebView quirks, a nested flex
+// context) the bar lands off-screen and disappears at tablet widths only, since
+// the phone rules use calc(100% - 32px) instead. Setting both insets bounds the
+// bar inside its container by construction, so it cannot be pushed out of view.
+// max-width + auto margins reproduce the same centred pill for 3-4 buttons.
+@media (min-width: 768px) {
+  ion-tab-bar {
+    left: 16px;
+    right: 16px;
+    width: auto;
+    max-width: 480px;
+    margin-inline: auto;
+    transform: none;
+    z-index: 20;
+
+    ion-tab-button {
+      min-width: 96px;
+      font-size: 12px;
+    }
+  }
+}

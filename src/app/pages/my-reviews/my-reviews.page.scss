@@ -1,0 +1,61 @@
+.page-pad {
+  padding: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.intro {
+  color: var(--ion-color-medium-shade, #666);
+  font-size: 14px;
+  margin: 0 0 16px;
+}
+
+.row {
+  background: var(--ion-card-background, #fff);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0;
+      // Phone: a long restaurant name squeezed the star row (flex-shrink:0).
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .stars {
+    display: inline-flex;
+    color: #e0a800;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ion-color-medium-shade, #666);
+    font-size: 13px;
+    margin: 6px 0 10px;
+    flex-wrap: wrap;
+  }
+
+  .edited-badge {
+    background: var(--ion-color-light, #eef0f4);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+}

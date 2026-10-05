@@ -1,0 +1,479 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-title>My Restaurant</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="viewMap()" aria-label="View on map">
+        <ion-icon slot="icon-only" name="map-outline"></ion-icon>
+      </ion-button>
+      <ion-button (click)="logout()" aria-label="Sign out">
+        <ion-icon slot="icon-only" name="log-out-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (loading()) {
+    <app-loader message="Loading your restaurant…" />
+  } @else {
+    @if (moderation(); as m) {
+      <p class="moderation" [class]="m.status">
+        @switch (m.status) {
+          @case ('pending') {
+            <ion-icon name="time-outline"></ion-icon>
+            Waiting for admin approval — hidden from Discover until an admin approves it.
+          }
+          @case ('approved') {
+            <ion-icon name="checkmark-circle-outline"></ion-icon>
+            Live on Discover. @if (!m.verified) { Not verified yet. }
+          }
+          @case ('rejected') {
+            <ion-icon name="ban-outline"></ion-icon>
+            Not visible on Discover: an admin rejected this listing. Check the details and contact support.
+          }
+          @case ('suspended') {
+            <ion-icon name="ban-outline"></ion-icon>
+            Listing suspended by an admin and hidden from Discover.
+          }
+        }
+      </p>
+    }
+
+    <div class="panel">
+      <h2>Restaurant details</h2>
+
+      <ion-input label="Restaurant name" labelPlacement="floating" fill="none"
+                 maxlength="80" [ngModel]="form().name" (ngModelChange)="patch({ name: $event })"></ion-input>
+      <ion-input label="Address" labelPlacement="floating" fill="none"
+                 [ngModel]="form().address" (ngModelChange)="patch({ address: $event })"></ion-input>
+      <ion-input label="Contact number or email" labelPlacement="floating" fill="none" maxlength="120"
+                 [ngModel]="form().contact" (ngModelChange)="patch({ contact: $event })"></ion-input>
+      <ion-textarea label="Short description" labelPlacement="floating" fill="none" [autoGrow]="true"
+                    [ngModel]="form().description" (ngModelChange)="patch({ description: $event })"></ion-textarea>
+
+      <p class="label">Restaurant photos</p>
+      <div class="media-row">
+        <div class="media">
+          @if (form().coverPhoto) {
+            <button type="button" class="photo-btn" (click)="expandedPhoto.set(form().coverPhoto)"
+                    aria-label="Expand cover photo">
+              <img class="cover-preview" [src]="form().coverPhoto" alt="Restaurant cover preview" loading="lazy" />
+            </button>
+          } @else {
+            <p class="hint">No cover photo yet.</p>
+          }
+          <input #coverInput type="file" class="file-input" accept="image/jpeg,image/png,image/webp"
+                 (change)="uploadListingPhoto('cover', $event)" aria-label="Upload a cover photo" />
+          <ion-button size="small" fill="outline" (click)="coverInput.click()" [disabled]="uploadingMedia()['cover']">
+            {{ form().coverPhoto ? 'Replace cover' : 'Upload cover' }}
+          </ion-button>
+        </div>
+        <div class="media">
+          @if (form().logo) {
+            <button type="button" class="photo-btn" (click)="expandedPhoto.set(form().logo)"
+                    aria-label="Expand logo">
+              <img class="logo-preview" [src]="form().logo" alt="Restaurant logo preview" loading="lazy" />
+            </button>
+          } @else {
+            <p class="hint">No logo yet.</p>
+          }
+          <input #logoInput type="file" class="file-input" accept="image/jpeg,image/png,image/webp"
+                 (change)="uploadListingPhoto('logo', $event)" aria-label="Upload a logo" />
+          <ion-button size="small" fill="outline" (click)="logoInput.click()" [disabled]="uploadingMedia()['logo']">
+            {{ form().logo ? 'Replace logo' : 'Upload logo' }}
+          </ion-button>
+        </div>
+      </div>
+
+      <p class="label">Price range</p>
+      <ion-segment [value]="'' + form().priceLevel" (ionChange)="setPriceLevel($any($event).detail.value)">
+        <ion-segment-button value="1"><ion-label>₱ Budget</ion-label></ion-segment-button>
+        <ion-segment-button value="2"><ion-label>₱₱ Mid</ion-label></ion-segment-button>
+        <ion-segment-button value="3"><ion-label>₱₱₱ Splurge</ion-label></ion-segment-button>
+      </ion-segment>
+
+      <p class="label">What do you serve?</p>
+      <div class="chips">
+        @for (c of cravings; track c) {
+          <ion-chip [outline]="!form().tags.includes(c)" [color]="form().tags.includes(c) ? 'primary' : 'medium'" (click)="toggleTag(c)">
+            <ion-icon [name]="cravingIcon[c]"></ion-icon>
+            <ion-label>{{ c }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+
+      <p class="label">Location</p>
+      <ion-button fill="outline" expand="block" (click)="useMyLocation()">
+        <ion-icon slot="start" name="locate"></ion-icon>
+        Use my current location
+      </ion-button>
+      <ion-button fill="outline" expand="block" (click)="togglePinMap()">
+        <ion-icon slot="start" name="location-outline"></ion-icon>
+        {{ pinMapOpen() ? 'Close map picker' : 'Pin manually on map' }}
+      </ion-button>
+      @if (form().lat !== null && form().lng !== null) {
+        <ion-note class="coords">Pinned at {{ form().lat!.toFixed(5) }}, {{ form().lng!.toFixed(5) }}</ion-note>
+      }
+      @if (pinMapOpen()) {
+        <div #pinMap class="pin-map" role="application" aria-label="Drag the pin to your restaurant location"></div>
+        <p class="hint">Tap the map or drag the pin, then confirm.</p>
+        @if (pinDraft(); as draft) {
+          <ion-note class="coords">Pin at {{ draft.lat.toFixed(5) }}, {{ draft.lng.toFixed(5) }}</ion-note>
+        }
+        <div class="dates-row">
+          <ion-button expand="block" color="primary" (click)="confirmPin()">Use this pin</ion-button>
+          <ion-button expand="block" fill="clear" (click)="closePinMap()">Cancel</ion-button>
+        </div>
+      }
+
+      <p class="label">Opening hours</p>
+      @if (form().hours.length > 0) {
+        <ion-list lines="none" class="hours">
+          @for (h of form().hours; track h; let i = $index) {
+            <ion-item>
+              <ion-label>
+                {{ weekdays[h.startDay] }} to {{ weekdays[h.endDay] }} · {{ h.opensAt }}–{{ h.closesAt }}
+              </ion-label>
+              <ion-button slot="end" fill="clear" color="danger" (click)="removePeriod(i)"
+                          [attr.aria-label]="'Remove hours range ' + (i + 1)">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            </ion-item>
+          }
+        </ion-list>
+      } @else {
+        <p class="hint">No schedule yet. Add a range such as Sunday to Monday, 04:00–17:00.</p>
+      }
+      @if (periodDirty()) {
+        <p class="hint">Row filled but not added yet — press Add hours, or just Save and it will be included.</p>
+      }
+
+      <div class="dates-row">
+        <ion-select label="From day" labelPlacement="stacked" fill="none"
+                    [ngModel]="newPeriod().startDay" (ngModelChange)="setPeriodDay('startDay', $event)">
+          @for (day of weekdays; track day; let i = $index) {
+            <ion-select-option [value]="i">{{ day }}</ion-select-option>
+          }
+        </ion-select>
+        <ion-select label="To day" labelPlacement="stacked" fill="none"
+                    [ngModel]="newPeriod().endDay" (ngModelChange)="setPeriodDay('endDay', $event)">
+          @for (day of weekdays; track day; let i = $index) {
+            <ion-select-option [value]="i">{{ day }}</ion-select-option>
+          }
+        </ion-select>
+      </div>
+      <div class="dates-row">
+        <ion-input type="time" label="Opens" labelPlacement="stacked" fill="none"
+                   [ngModel]="newPeriod().opensAt" (ngModelChange)="patchPeriod({ opensAt: $event })"></ion-input>
+        <ion-input type="time" label="Closes" labelPlacement="stacked" fill="none"
+                   [ngModel]="newPeriod().closesAt" (ngModelChange)="patchPeriod({ closesAt: $event })"></ion-input>
+      </div>
+      @if (periodErr()) { <p class="error">{{ periodErr() }}</p> }
+      <ion-button fill="outline" expand="block" (click)="addPeriod()">
+        <ion-icon slot="start" name="add-outline"></ion-icon>
+        Add hours
+      </ion-button>
+      <p class="hours-preview">{{ hoursPreview() }}</p>
+      @if (hoursOpenNow() === true) {
+        <p class="ok status-line"><span class="dot" aria-hidden="true"></span> Open now according to this schedule.</p>
+      } @else if (hoursOpenNow() === false) {
+        <p class="error status-line"><span class="dot" aria-hidden="true"></span> Closed now according to this schedule.</p>
+      }
+
+      @if (err()) { <p class="error">{{ err() }}</p> }
+      @if (msg()) { <app-success [message]="msg()" /> }
+
+      <ion-button expand="block" color="primary" [disabled]="saving()" (click)="save()">
+        {{ hasRestaurant() ? 'Save changes' : 'Publish my restaurant' }}
+      </ion-button>
+    </div>
+
+    @if (hasRestaurant()) {
+      <div class="panel">
+        <h2>Menu</h2>
+
+        <ion-list lines="full">
+          @for (item of menu(); track item.id) {
+            <ion-item class="dish-row">
+              @if (item.photo) {
+                <button type="button" class="photo-btn thumb-btn" slot="start" (click)="expandedPhoto.set(item.photo)"
+                        [attr.aria-label]="'Expand photo of ' + item.name">
+                  <img class="dish-photo" [src]="item.photo" [alt]="item.name" loading="lazy" />
+                </button>
+              } @else {
+                <div slot="start" class="dish-photo placeholder" aria-hidden="true">
+                  <ion-icon name="restaurant-outline"></ion-icon>
+                </div>
+              }
+              <ion-label class="ion-text-wrap">
+                <h3>{{ item.name }}</h3>
+                <p class="dish-sub">{{ item.category }} · <strong class="price">₱{{ item.price }}</strong></p>
+                @if (item.description) {
+                  <p class="dish-desc">{{ item.description }}</p>
+                }
+              </ion-label>
+              <div slot="end" class="row-actions">
+                <input #itemPhoto type="file" class="file-input" accept="image/jpeg,image/png,image/webp"
+                       (change)="replaceItemPhoto(item, $event)" [attr.aria-label]="'Attach a photo for ' + item.name" />
+                <ion-button slot="end" fill="clear" size="small" color="medium" (click)="itemPhoto.click()"
+                            [disabled]="uploadingPhoto()[item.id]" [attr.aria-label]="(item.photo ? 'Replace photo for ' : 'Attach a photo for ') + item.name">
+                  <ion-icon slot="icon-only" name="image-outline"></ion-icon>
+                </ion-button>
+                <ion-button fill="clear" size="small" color="danger" (click)="removeItem(item)" aria-label="Delete item">
+                  <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+                </ion-button>
+              </div>
+            </ion-item>
+          } @empty {
+            <ion-item lines="none"><ion-label>No items yet. Add your first dish below.</ion-label></ion-item>
+          }
+        </ion-list>
+
+        <h3>Add an item</h3>
+        <ion-input label="Item name" labelPlacement="floating" fill="none" maxlength="80"
+                   [ngModel]="newItem().name" (ngModelChange)="patchItem({ name: $event })"></ion-input>
+        <ion-input label="Description" labelPlacement="floating" fill="none"
+                   [ngModel]="newItem().description" (ngModelChange)="patchItem({ description: $event })"></ion-input>
+        <ion-input type="number" inputmode="decimal" label="Price (₱)" labelPlacement="floating" fill="none"
+                   [ngModel]="newItem().price" (ngModelChange)="patchItem({ price: $event })"></ion-input>
+        <ion-select label="Category" labelPlacement="floating" fill="none"
+                    [ngModel]="newItem().category" (ngModelChange)="patchItem({ category: $event })">
+          @for (c of categories; track c) { <ion-select-option [value]="c">{{ c }}</ion-select-option> }
+        </ion-select>
+        <ion-input label="Add-ons (comma-separated, optional)" labelPlacement="floating" fill="none"
+                   [ngModel]="newItem().addonsText" (ngModelChange)="patchItem({ addonsText: $event })"></ion-input>
+        <ion-input label="Allergens (comma-separated, optional)" labelPlacement="floating" fill="none"
+                   [ngModel]="newItem().allergensText" (ngModelChange)="patchItem({ allergensText: $event })"></ion-input>
+
+        <input #newPhoto type="file" class="file-input" accept="image/jpeg,image/png,image/webp"
+               (change)="stageNewPhoto($event)" aria-label="Attach a menu photo" />
+        <ion-button fill="outline" expand="block" (click)="newPhoto.click()">
+          <ion-icon slot="start" name="image-outline"></ion-icon>
+          {{ newItem().photoFile ? 'Change attached photo' : 'Attach a photo' }}
+        </ion-button>
+        @if (newItem().photoFile; as staged) {
+          <p class="photo-staged">
+            Attached: {{ staged.name }}
+            <ion-button size="small" fill="clear" color="medium" (click)="clearNewPhoto()">Remove</ion-button>
+          </p>
+        }
+
+        @if (itemErr()) { <p class="error">{{ itemErr() }}</p> }
+        <ion-button expand="block" color="secondary" [disabled]="addingItem()" (click)="addItem()">
+          <ion-icon slot="start" name="add-outline"></ion-icon>
+          Add to menu
+        </ion-button>
+      </div>
+
+      <div class="panel">
+        <h2>Performance</h2>
+        @if (stats(); as s) {
+          <div class="kpis">
+            <div class="kpi"><strong>{{ s.totalViews }}</strong><span>views</span></div>
+            <div class="kpi"><strong>{{ s.favorites }}</strong><span>saves</span></div>
+            <div class="kpi">
+              <strong>{{ s.rating ? s.rating.toFixed(1) : '—' }}</strong>
+              <span>{{ s.ratingCount }} reviews</span>
+            </div>
+            <div class="kpi"><strong>{{ s.itemCount }}</strong><span>menu items</span></div>
+          </div>
+
+          <h3>Views, last 7 days</h3>
+          <div class="chart" role="img" [attr.aria-label]="'Views per day: ' + s.views7.map(d => d.day + ' ' + d.count).join(', ')">
+            @for (d of s.views7; track d.day) {
+              <div class="col">
+                <span class="bar" [style.height.%]="barHeight(d.count, s.views7)">
+                  @if (d.count > 0) { <span class="n">{{ d.count }}</span> }
+                </span>
+                <span class="day">{{ d.day.slice(5) }}</span>
+              </div>
+            }
+          </div>
+
+          <h3>Profile strength</h3>
+          <div class="progress">
+            <div class="bar-track">
+              <div class="bar-fill" [style.width.%]="pct(s.completeness)"></div>
+            </div>
+            <span class="pct">{{ s.completeness.done }}/{{ s.completeness.total }}</span>
+          </div>
+          <ul class="checks">
+            @for (c of s.completeness.items; track c.label) {
+              <li [class.done]="c.done">
+                <ion-icon [name]="c.done ? 'checkmark-circle' : 'ellipse-outline'"></ion-icon>                {{ c.label }}
+              </li>
+            }
+          </ul>
+          <p class="hint">Completed listings get more saves and rank higher in recommendations.</p>
+        } @else {
+          <app-loader [inline]="true" message="Loading performance…" />
+        }
+      </div>
+
+      <div class="panel">
+        <h2>Item availability</h2>
+        <p class="label">Turn items off without deleting them.</p>
+        <ion-list lines="none">
+          @for (item of menu(); track item.id) {
+            <ion-item>
+              <ion-label>
+                <h3>{{ item.name }}</h3>
+                <p class="status-line"><span class="dot" [class.off]="item.available === false" aria-hidden="true"></span>{{ item.available === false ? 'Unavailable' : 'Available' }}</p>
+              </ion-label>
+              <ion-toggle slot="end" [checked]="item.available !== false"
+                          (ionChange)="setItemAvailable(item, $any($event).detail.checked)"></ion-toggle>
+            </ion-item>
+          } @empty {
+            <ion-item lines="none"><ion-label>No items yet.</ion-label></ion-item>
+          }
+        </ion-list>
+      </div>
+
+      <div class="panel">
+        <h2>Promotions</h2>
+        <p class="label">Shown as a badge on Discover and your restaurant page.</p>
+
+        <ion-list lines="full">
+          @for (pr of promos(); track pr.id) {
+            <ion-item>
+              <ion-label class="ion-text-wrap">
+                <h3><ion-icon name="ticket-outline" class="promo-icon"></ion-icon> {{ pr.title }}</h3>
+                @if (pr.discount) { <p>{{ pr.discount }}</p> }
+                @if (pr.foodItem) { <p>On: {{ pr.foodItem }}</p> }
+                @if (pr.terms) { <p>{{ pr.terms }}</p> }
+                <p class="dates">{{ formatDate(pr.startAt) }} → {{ formatDate(pr.endAt) }}</p>
+              </ion-label>
+              <ion-button slot="end" fill="clear" color="danger" (click)="removePromo(pr)" aria-label="Delete promotion">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            </ion-item>
+          } @empty {
+            <app-empty message="No promotions yet." detail="Create one above to badge it on Discover." />
+          }
+        </ion-list>
+
+        <h3>New promotion</h3>
+        <ion-input label="Title (e.g. 20% OFF Cheeseburger)" labelPlacement="floating" fill="none" maxlength="80"
+                   [ngModel]="newPromo().title" (ngModelChange)="patchPromo({ title: $event })"></ion-input>
+        <ion-input label="Discount" labelPlacement="floating" fill="none" maxlength="40"
+                   [ngModel]="newPromo().discount" (ngModelChange)="patchPromo({ discount: $event })"></ion-input>
+        <ion-input label="Food item" labelPlacement="floating" fill="none" maxlength="80"
+                   [ngModel]="newPromo().foodItem" (ngModelChange)="patchPromo({ foodItem: $event })"></ion-input>
+        <ion-input label="Terms" labelPlacement="floating" fill="none" maxlength="140"
+                   [ngModel]="newPromo().terms" (ngModelChange)="patchPromo({ terms: $event })"></ion-input>
+        <div class="dates-row">
+          <ion-datetime label="Starts" labelPlacement="stacked" fill="none" presentation="date"
+                        [value]="toIso(newPromo().startAt)"
+                        (ionChange)="patchPromo({ startAt: toMs($any($event).detail.value) })"></ion-datetime>
+          <ion-datetime label="Ends" labelPlacement="stacked" fill="none" presentation="date"
+                        [value]="toIso(newPromo().endAt)"
+                        (ionChange)="patchPromo({ endAt: toMs($any($event).detail.value) })"></ion-datetime>
+        </div>
+
+        @if (promoErr()) { <p class="error">{{ promoErr() }}</p> }
+        <ion-button expand="block" color="secondary" [disabled]="addingPromo()" (click)="addPromo()">
+          <ion-icon slot="start" name="add-outline"></ion-icon>
+          Add promotion
+        </ion-button>
+      </div>
+
+      <div class="panel">
+        <h2>Reviews</h2>
+        <p class="muted">You can reply and report. You cannot edit or remove a customer's review.</p>
+
+        @if (reviews().length === 0) {
+          <app-empty message="No reviews yet." detail="Customer reviews will appear here." />
+        } @else {
+          <div class="owner-averages">
+            <div class="owner-average">
+              <span class="n">{{ reviewAveragesView().overall.toFixed(1) }}</span>
+              <span class="l">Overall · {{ reviewAveragesView().count }}</span>
+            </div>
+            @for (row of ownerAspectRows(); track row.label) {
+              <div class="owner-average">
+                <span class="n">{{ row.average ? row.average.toFixed(1) : '—' }}</span>
+                <span class="l">{{ row.label }} · {{ row.count }}</span>
+              </div>
+            }
+          </div>
+
+          <div class="star-filters" role="group" aria-label="Filter reviews by rating">
+            <button type="button" class="chip" [class.on]="reviewStarFilter() === 0"
+                    (click)="setReviewStarFilter(0)">All {{ reviews().length }}</button>
+            @for (s of [5, 4, 3, 2, 1]; track s) {
+              <button type="button" class="chip" [class.on]="reviewStarFilter() === s"
+                      [attr.aria-pressed]="reviewStarFilter() === s"
+                      (click)="setReviewStarFilter(s)">
+                {{ s }}★ {{ countForStar(s) }}
+              </button>
+            }
+          </div>
+        }
+
+        @for (r of visibleReviews(); track r.id) {
+          <div class="review">
+            <p class="head">
+              <span class="who">
+                <strong>{{ r.authorName }}</strong>
+                @if (r.createdAt) {
+                  <time class="review-date" [attr.datetime]="isoDate(r.createdAt)"
+                        [title]="formatDate(r.createdAt)">{{ timeAgo(r.createdAt) }}</time>
+                }
+                @if (r.editCount) {
+                  <span class="edited-badge">Edited ×{{ r.editCount }}</span>
+                }
+              </span>
+              <span class="stars">
+                @for (s of [1, 2, 3, 4, 5]; track s) {
+                  <ion-icon [name]="s <= r.rating ? 'star' : 'star-outline'"></ion-icon>
+                }
+              </span>
+            </p>
+            @if (r.food || r.serviceRating || r.valueRating) {
+              <p class="breakdown">
+                @if (r.food) { <span>Food {{ r.food }}</span> }
+                @if (r.serviceRating) { <span>Service {{ r.serviceRating }}</span> }
+                @if (r.valueRating) { <span>Value {{ r.valueRating }}</span> }
+              </p>
+            }
+            @if (r.comment) { <p class="body">“{{ r.comment }}”</p> }
+
+            @if (r.reply) {
+              <p class="reply">You replied: {{ r.reply }}</p>
+            } @else {
+              <ion-input label="Reply to this review" labelPlacement="floating" fill="none" maxlength="240"
+                         [ngModel]="replies()[r.id] ?? ''" (ngModelChange)="setReply(r.id, $event)"></ion-input>
+              <ion-button size="small" fill="outline" color="primary" (click)="sendReply(r)">Post reply</ion-button>
+            }
+
+            @if (isReported(r)) {
+              <p class="reported-state">
+                <ion-icon name="checkmark-circle"></ion-icon>
+                Reported — an admin will review this.
+              </p>
+            } @else {
+              <ion-select label="Report this review" interface="popover"
+                          [disabled]="reportReviewBusy()"
+                          (ionChange)="onPickReportReason(r, $any($event).detail.value)">
+                <ion-select-option value="">Choose a reason…</ion-select-option>
+                @for (reason of reviewReportReasons; track reason) {
+                  <ion-select-option [value]="reason">{{ reason }}</ion-select-option>
+                }
+              </ion-select>
+            }
+          </div>
+        }
+        @if (reviewErr()) { <p class="error">{{ reviewErr() }}</p> }
+      </div>
+    }
+  }
+
+  @if (expandedPhoto(); as photo) {
+    <div class="photo-viewer" (click)="expandedPhoto.set(null)" role="dialog" aria-label="Expanded photo">
+      <img [src]="photo" alt="Expanded photo" />
+      <p>Tap anywhere to close</p>
+    </div>
+  }
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+</ion-content>

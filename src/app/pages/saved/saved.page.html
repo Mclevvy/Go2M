@@ -1,0 +1,101 @@
+<ion-header class="brand-bar">
+  <ion-toolbar>
+    <ion-title>Saved</ion-title>
+    @if ((view() === 'searches' && userData.searches().length > 0) || (view() === 'recent' && userData.recentlyViewed().length > 0)) {
+      <ion-buttons slot="end">
+        <ion-button (click)="clear()" aria-label="Clear">
+          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+        </ion-button>
+      </ion-buttons>
+    }
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <ion-segment class="switch" scrollable [value]="view()" (ionChange)="setView($event)">
+    <ion-segment-button value="favorites">
+      <ion-icon name="heart-outline"></ion-icon>
+      <ion-label>Favorites</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="dishes">
+      <ion-icon name="heart-outline"></ion-icon>
+      <ion-label>Dishes</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="recent">
+      <ion-icon name="time-outline"></ion-icon>
+      <ion-label>Recent</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="searches">
+      <ion-icon name="search-outline"></ion-icon>
+      <ion-label>Searches</ion-label>
+    </ion-segment-button>
+  </ion-segment>
+
+  @if (userData.error()) {
+    <p class="notice">{{ userData.error() }}</p>
+  }
+
+  @if (!userData.ready()) {
+    <app-loader message="Loading your places…" />
+  } @else if (view() === 'searches') {    @if (userData.searches().length === 0) {
+      <app-empty message="No previous searches yet." detail="Dishes and places you search for will show up here." />
+    } @else {
+      <div class="terms">
+        @for (t of userData.searches(); track t) {
+          <ion-chip color="medium" (click)="useSearch(t)">
+            <ion-label>{{ t }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+    }
+  } @else if (view() === 'dishes') {
+    @if (dishes().length === 0) {
+      <app-empty message="No saved dishes yet." detail="Open a dish on any menu and tap Save dish." />
+    } @else {
+      <ion-list>
+        @for (d of dishes(); track d.key) {
+          <ion-item button detail (click)="openDish(d)">
+            @if (d.photo) {
+              <img slot="start" class="dish-photo" [src]="d.photo" [alt]="d.name" loading="lazy" />
+            }
+            <ion-label>
+              <h2>{{ d.name }}</h2>
+              <p>{{ d.restaurantName }} · ₱{{ d.price }}</p>
+            </ion-label>
+            <ion-button slot="end" fill="clear" color="medium"
+                        (click)="unsaveDish(d); $event.stopPropagation()" aria-label="Remove saved dish">
+              <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+            </ion-button>
+          </ion-item>
+        }
+      </ion-list>
+    }
+  } @else if (items().length === 0) {
+    @if (view() === 'favorites') {
+      <app-empty message="No favorites yet." detail="Tap the heart on any restaurant to save it here." />
+    } @else {
+      <app-empty message="Nothing viewed yet." detail="Restaurants you open will show up here." />
+    }
+  } @else {
+    <ion-list>
+      @for (p of items(); track p.id) {
+        <ion-item button detail (click)="open(p)">
+          @if (p.logo) {
+            <img slot="start" class="thumb" [src]="p.logo" [alt]="" loading="lazy" />
+          } @else {
+            <div slot="start" class="thumb initial">{{ initialOf(p.name) }}</div>
+          }
+          <ion-label>
+            <h2>{{ p.name }}</h2>
+            <p>{{ p.tags.join(' • ') || p.address }}</p>
+            @if (p.distanceM > 0) {
+              <p>{{ formatDistance(p.distanceM) }} away</p>
+            }
+          </ion-label>
+        </ion-item>
+      }
+    </ion-list>
+  }
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+</ion-content>

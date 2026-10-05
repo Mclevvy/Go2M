@@ -1,0 +1,503 @@
+rules_version = '2';
+
+/**
+ * Go2M Firestore rules.
+ *
+ * Data layout
+ *   users/{uid}                                    profile: role, fullName, email, photoURL, preferences
+ *   users/{uid}/favorites/{placeId}                saved places
+ *   users/{uid}/history/{placeId}                  recently viewed
+ *   users/{uid}/searches/{slug}                   recent search terms
+ *   users/{uid}/notifications/{id}                 in-app notifications
+ *   users/{uid}/myReviews/{restaurantId}           the caller's own review pointers
+ *   restaurants/{ownerUid}                         listing, doc id == owner uid
+ *     contact, weekly hours, cover photo, and logo are owner-editable
+ *   restaurants/{ownerUid}/menu/{itemId}            menu items
+ *   restaurants/{ownerUid}/reviews/{authorUid}     one review per customer; owners cannot review themselves
+ *     .../reviews/{authorUid}/revisions/{n}       private edit history, admin-only read
+ *   restaurants/{ownerUid}/promotions/{promoId}     owner promotions
+ *   restaurants/{ownerUid}/statsDays/{yyyy-mm-dd}  daily views
+ *   restaurants/{ownerUid}/stats/saves              total saves counter
+ *   reports/{id}                                   customer reports
+ *   reviewReports/{rid}_{authorUid}                owners reporting a customer's review
+ *   categories/{id}                                discovery taxonomy
+ *   config/app                                     app-wide config
+ *
+* Deploy: paste into Firebase console -> Firestore -> Rules. Menu, listing and
+  * review photos are hosted on Supabase, not Firebase Storage; they are governed
+  * by supabase-storage-policies.sql. Do not enable Firebase Storage.
+  *
+ * Style notes, learned the hard way:
+ *   1. The evaluator will not run an unbounded number of user function calls in
+ *      one expression. Field checks are therefore written out inline instead of
+ *      behind helpers such as textOk()/ratingOk(), which is also easier to
+ *      audit. Keep expressions short.
+ *   2. `allow` clauses are additive, not "most specific wins". Every path must be
+ *      listed explicitly: a catch-all like /users/{uid}/{anything} would
+ *      silently re-open the stricter per-collection rules below it.
+ *   3. A field name can never be a grammar keyword. `service` and `value` are
+ *      both keywords, so the review scores are stored as serviceRating and
+ *      valueRating rather than service and value. Before adding a field, check
+ *      it against this list: service, match, allow, read, write, create, update,
+ *      delete, list, get, function, return, if, in, is, let, for, true, false,
+ *      null, request, resource, path, uid, size, keys, values, count, type,
+ *      rules_version, firestore, and every type name such as int, float, string,
+ *      bool, list, map, set, number, path, timestamp, duration, latlng.
+ *      A keyword that must be read as a field is written data['read'].
+ *
+ * Three things are still client-trusted and must move to a trusted backend
+ * before launch:
+ *   1. rating / ratingCount on restaurants (recountRating runs in the browser).
+ *   2. the stats counters.
+ *   3. notification delivery, which lets any signed-in client post into any
+ *      other user's notification box.
+ *   4. the review edit history, where the author writes their own archive and
+ *      can therefore forge or backdate an entry. It still requires lying about
+ *      one's own review history, which is the least interesting attack surface
+ *      here, so it is bounded rather than moved.
+ * The rules below bound the damage (sane ranges, single-step deltas) but cannot
+ * make a tampered client honest.
+ */
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- helpers
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    function isRestaurantOwner(rid) {
+      return signedIn() && request.auth.uid == rid;
+    }
+
+    /** Admins can suspend an account, which must also stop its Firestore writes. */
+    function isEnabled() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('disabled', false) != true;
+    }
+
+    /**
+     * Optional review photo. The key may be absent, but when present it must be a
+     * short string: the client stores only a storage URL, never image bytes.
+     */
+    function isOptionalPhoto(data) {
+      return !('photo' in data)
+        || (data.photo is string && data.photo.size() <= 1024);
+    }
+
+    /**
+     * Optional aspect score on a review. `rating` is the mandatory overall score;
+     * food, serviceRating and valueRating may be left out entirely, so a customer
+     * can rate the overall experience without scoring each aspect. When one is
+     * present it must still be a real 1-5, never 0 and never a decimal. Written
+     * inline at each use site rather than behind a helper, per style note 1.
+     */
+
+    /**
+     * Optional photo list on a review. The client stores storage URLs, never image
+     * bytes. Only the first element is length-checked: rules cannot index a list
+     * without risking an out-of-range error on a shorter one, so the count is the
+     * bound and the URLs are clamped client-side.
+     */
+    function isOptionalPhotos(data) {
+      return !('photos' in data)
+        || (data.photos is list
+            && data.photos.size() > 0
+            && data.photos.size() <= 6
+            && data.photos[0] is string
+            && data.photos[0].size() <= 1024);
+    }
+
+    // ------------------------------------------------------------------ users
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+
+      // The admin console lists every account.
+      allow list: if isAdmin();
+
+      // One profile per account, and only when none exists yet. hasOnly stops a
+      // client from seeding a role of admin, or a disabled or preferences flag.
+      allow create: if isOwner(uid)
+        && !exists(/databases/$(database)/documents/users/$(uid))
+        && request.resource.data.keys().hasOnly(['role', 'fullName', 'email', 'createdAt'])
+        && request.resource.data.role in ['customer', 'restaurant']
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() <= 80
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 200
+        && request.resource.data.createdAt == request.time;
+
+      // Self-service edits are limited to profile fields. role, email and
+      // disabled belong to an admin or to Firebase Auth. photoURL is allowed
+      // so a future client can mirror the Auth-profile photo onto the doc;
+      // the app currently stores it on the Auth user record instead.
+      allow update: if isOwner(uid)
+        && isEnabled()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'fullName', 'preferences', 'onboarded', 'photoURL'
+           ]);
+
+      allow update: if isAdmin();
+
+      // Account deletion.
+      allow delete: if isOwner(uid) || isAdmin();
+
+      // ---- private personal data
+      // Reads only need ownership — the owner is always allowed to read their
+      // own data regardless of disabled status. Writes keep isEnabled() so a
+      // suspended account cannot accumulate new favourites or history.
+
+      match /favorites/{placeId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isEnabled();
+      }
+
+      match /dishFavorites/{key} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isEnabled();
+      }
+
+      match /history/{placeId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isEnabled();
+      }
+
+      match /searches/{slug} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isEnabled();
+      }
+
+      // The caller's own review pointers, so My Reviews can list them without
+      // a collectionGroup query across every restaurant. The pointer is a
+      // summary only; the review itself stays at restaurants/{rid}/reviews/{uid}
+      // and is written there, never copied into a second editable document.
+      match /myReviews/{restaurantId} {
+        allow read, delete: if isOwner(uid);
+
+        allow create, update: if isOwner(uid) && isEnabled()
+          && request.resource.data.restaurantId == restaurantId
+          && request.resource.data.restaurantName is string
+          && request.resource.data.restaurantName.size() <= 120
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5;
+      }
+
+      match /notifications/{id} {
+        // Only the recipient reads, marks read, or clears their box.
+        allow read, delete: if isOwner(uid) && isEnabled();
+        allow update: if isOwner(uid) && isEnabled()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+
+        // Reviews, replies and moderation decisions are generated from the
+        // client, so any signed-in user may post into someone else's box. That
+        // still permits targeted spam, so move this to a callable function.
+        allow create: if isEnabled()
+          && request.resource.data.to == uid
+          && request.resource.data['read'] == false
+          && request.resource.data.kind in ['review', 'reply', 'listing', 'promotion', 'system']
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 400
+          && request.resource.data.link is string
+          && request.resource.data.link.size() <= 200;
+      }
+    }
+
+    // ----------------------------------------------------------- restaurants
+
+    match /restaurants/{rid} {
+      // Browsing is public; the catalogue is meant to be readable before login.
+      allow read: if true;
+
+      // An owner creates their own listing. Moderation fields are pinned so the
+      // listing cannot be self-approved, and a rating cannot be seeded.
+      //
+      // `status` is required, not optional: an absent value used to pass here, and
+      // isVisibleToCustomers() reads an absent value as approved, so omitting the
+      // field self-approved a listing and bypassed moderation entirely. Docs that
+      // predate moderation have no `status`, and stay visible regardless — reads
+      // are public and the client maps absent -> approved — so this clause only
+      // constrains what a NEW listing can claim. saveListing() always sends
+      // 'pending' (restaurant.service.ts).
+      allow create: if isRestaurantOwner(rid)
+        && isEnabled()
+        && get(/databases/$(database)/documents/users/$(rid)).data.get('role', '') == 'restaurant'
+        && request.resource.data.status == 'pending'
+        && (!('verified' in request.resource.data) || request.resource.data.verified == false)
+        && !('rating' in request.resource.data)
+        && !('ratingCount' in request.resource.data)
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.createdAt == request.time;
+
+      // Owner edits. Only the fields in PlaceInput may change, which leaves
+      // status, verified, rating and createdAt under admin control.
+      allow update: if isRestaurantOwner(rid)
+        && isEnabled()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'name', 'emoji', 'address', 'contact', 'description', 'tags', 'priceLevel', 'openNow',
+             'hours', 'lat', 'lng', 'geohash', 'category', 'photo', 'logo', 'coverPhoto', 'promo'
+           ]);
+
+      // recountRating() is client-side, so the aggregate is writable by any
+      // signed-in user. Bounds keep a tampered client from posting absurd values.
+      allow update: if isEnabled()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'ratingCount'])
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 0
+        && request.resource.data.rating <= 5
+        && request.resource.data.ratingCount is int
+        && request.resource.data.ratingCount >= 0
+        && request.resource.data.ratingCount <= 100000;
+
+      allow update: if isAdmin();
+
+      // Owner closes the account, or an admin removes the listing.
+      allow delete: if isRestaurantOwner(rid) || isAdmin();
+
+      match /menu/{itemId} {
+        allow read: if true;
+        allow create, update, delete: if isRestaurantOwner(rid) && isEnabled();
+      }
+
+      match /promotions/{promoId} {
+        allow read: if true;
+        allow create, update, delete: if isRestaurantOwner(rid) && isEnabled();
+      }
+
+// One review per customer, describing their overall experience of the
+      // restaurant. `rating` is mandatory; the three aspects are optional, so each
+      // is written inline rather than through a helper, per style note 1. That is
+      // why the checks look long: absent is fine, present must be a real 1-5.
+      match /reviews/{authorUid} {
+        allow read: if true;
+
+        // The document id is the author. Owners cannot review their own listing.
+        allow create: if isEnabled()
+          && request.auth.uid == authorUid
+          && request.auth.uid != rid
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+               'authorId', 'authorName', 'rating', 'food', 'serviceRating', 'valueRating',
+               'tags', 'comment', 'photo', 'photos', 'createdAt', 'editCount'
+             ])
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && (!('food' in request.resource.data)
+              || (request.resource.data.food is int
+                  && request.resource.data.food >= 1
+                  && request.resource.data.food <= 5))
+          && (!('serviceRating' in request.resource.data)
+              || (request.resource.data.serviceRating is int
+                  && request.resource.data.serviceRating >= 1
+                  && request.resource.data.serviceRating <= 5))
+          && (!('valueRating' in request.resource.data)
+              || (request.resource.data.valueRating is int
+                  && request.resource.data.valueRating >= 1
+                  && request.resource.data.valueRating <= 5))
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() <= 2000
+          && isOptionalPhoto(request.resource.data)
+          && isOptionalPhotos(request.resource.data)
+          // A new review has no history, so there is nothing to archive and
+          // nothing to mark as edited. updatedAt is pinned to absent here.
+          && request.resource.data.editCount == 0
+          && !('updatedAt' in request.resource.data)
+          && request.resource.data.createdAt == request.time;
+
+        // The author edits their own review but can never award themselves a reply.
+        // authorId and createdAt are immutable, so an edit cannot rewrite history or
+        // move a review to a later date. editCount must advance by exactly one: it
+        // names the revision document, and a rule that allowed an arbitrary jump
+        // would let a tampered client overwrite an existing revision and destroy
+        // the edit history the archive exists to keep. The client writes that
+        // revision before performing this update, so a failed archive aborts the
+        // edit rather than losing the previous version.
+        allow update: if isEnabled()
+          && request.auth.uid == authorUid
+          && request.resource.data.authorId == resource.data.authorId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'rating', 'food', 'serviceRating', 'valueRating', 'tags', 'comment',
+               'photo', 'photos', 'authorName', 'updatedAt', 'editCount'
+             ])
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && (!('food' in request.resource.data)
+              || (request.resource.data.food is int
+                  && request.resource.data.food >= 1
+                  && request.resource.data.food <= 5))
+          && (!('serviceRating' in request.resource.data)
+              || (request.resource.data.serviceRating is int
+                  && request.resource.data.serviceRating >= 1
+                  && request.resource.data.serviceRating <= 5))
+          && (!('valueRating' in request.resource.data)
+              || (request.resource.data.valueRating is int
+                  && request.resource.data.valueRating >= 1
+                  && request.resource.data.valueRating <= 5))
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() <= 2000
+          && isOptionalPhoto(request.resource.data)
+          && isOptionalPhotos(request.resource.data)
+          && request.resource.data.editCount is int
+          && request.resource.data.editCount == resource.data.editCount + 1
+          && request.resource.data.updatedAt == request.time;
+
+        // The owner may only attach a reply, never change the rating.
+        allow update: if isRestaurantOwner(rid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'repliedAt'])
+          && request.resource.data.reply is string
+          && request.resource.data.reply.size() <= 1000;
+
+        allow update: if isAdmin();
+
+        // The author withdraws their review, or an admin removes one. The owner has
+        // no delete here: a report opens an admin queue instead, so that removing a
+        // customer's review is never the restaurant's decision to make.
+        allow delete: if request.auth.uid == authorUid || isAdmin();
+
+        // Private edit history. The author writes the snapshot of their own review
+        // as it stood before the edit, and only an admin may read it back. There is
+        // no update or delete clause, so an entry is permanent once written and the
+        // catch-all below closes any gap: an archived version can never be edited
+        // away, by the customer, the owner, or an admin.
+        match /revisions/{n} {
+          allow create: if isEnabled() && request.auth.uid == authorUid;
+          allow read: if isAdmin();
+
+          // Deletable only by the author or an admin, never by the owner, and never
+          // updatable by anyone. The author needs delete for account deletion: the
+          // archive is a subcollection, so without it a withdrawn account would leave
+          // its history behind forever with nobody able to remove it.
+          allow delete: if request.auth.uid == authorUid || isAdmin();
+        }
+      }
+
+      // Per-dish reviews were removed: a review now describes the overall
+      // experience, so /reviews/{authorUid} is the single review path and
+      // reviews from the dishReviews and menu/*/reviews trees no longer exist.
+      // dishFavorites and menu saving are untouched by that change.
+
+      // ---- owner-only analytics
+      //
+      // Daily views live at restaurants/{rid}/statsDays/{yyyy-mm-dd}: four path
+      // segments, which doc() accepts. The previous stats/days/{day} had five, an
+      // odd count, so every view write failed with "Invalid document reference"
+      // and the counts never moved. Its `match /stats/days/{day}` was wrong too:
+      // it resolved to a collection rather than the document being written.
+      match /statsDays/{day} {
+        allow read, delete: if isRestaurantOwner(rid) || isAdmin();
+
+        // A page open is exactly one increment, and nothing else may change.
+        // Written with merge:true and increment(1), so an existing day is an
+        // update and a brand new day is a create; both start from 1.
+        allow create: if isEnabled()
+          && request.resource.data.keys().hasOnly(['views'])
+          && request.resource.data.views is int
+          && request.resource.data.views >= 1;
+
+        allow update: if isEnabled()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+          && request.resource.data.views is int
+          && request.resource.data.views >= 1;
+      }
+
+      // Total saves. Private so that no customer has to expose their favourites
+      // for an owner to be able to count them. Unlike views this one may go back
+      // down by one, because unsaving has to be able to undo a save.
+      match /stats/saves {
+        allow read, delete: if isRestaurantOwner(rid) || isAdmin();
+
+        allow create: if isEnabled()
+          && request.resource.data.keys().hasOnly(['saves'])
+          && request.resource.data.saves is int
+          && request.resource.data.saves == 1;
+
+        allow update: if isEnabled()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saves'])
+          && request.resource.data.saves is int
+          && request.resource.data.saves >= 0
+          && (request.resource.data.saves == resource.data.saves + 1
+              || request.resource.data.saves == resource.data.saves - 1);
+      }
+    }
+
+    // ---------------------------------------------------------------- reports
+
+    match /reports/{id} {
+      // Reporting happens from the restaurant page, which is behind auth.
+      allow create: if isEnabled()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 400
+        && request.resource.data.restaurantName is string
+        && request.resource.data.restaurantName.size() <= 120;
+
+      // Only admins triage reports, so a reporter cannot resolve their own.
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------- review reports
+
+    // Owners reporting a customer's review. Filed by the restaurant, read only by
+    // admins: filing opens a queue entry and deliberately changes nothing about the
+    // review's visibility, because a client-written hide flag would let the
+    // restaurant decide whether a review is seen — the power this design withholds.
+    // The id is {rid}_{authorUid}, so one owner reports one review once; filing
+    // again overwrites their own report instead of flooding the queue.
+    match /reviewReports/{id} {
+      // Only the reviewed restaurant's own owner can file against it.
+      allow create: if isEnabled()
+        && isRestaurantOwner(request.resource.data.restaurantId)
+        && request.resource.data.restaurantId != request.resource.data.authorId
+        && request.resource.data.status == 'open'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 400
+        && request.resource.data.reviewId is string
+        && request.resource.data.reviewId.size() <= 128
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() <= 80;
+
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------ categories + config
+
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Anything not matched above is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

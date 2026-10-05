@@ -25,13 +25,179 @@
 @import "@ionic/angular/css/text-transformation.css";
 @import "@ionic/angular/css/flex-utils.css";
 
+/* Dark palette. ThemeService toggles the ion-palette-dark class; without this
+   import the toggle has no effect and dark mode silently stays light. */
+@import "@ionic/angular/css/palettes/dark.class.css";
+
 /**
- * Ionic Dark Mode
- * -----------------------------------------------------
- * For more info, please see:
- * https://ionicframework.com/docs/theming/dark-mode
+ * Go2M brand palette (red / yellow) for the light theme.
+ * The dark palette above redefines the backgrounds when .ion-palette-dark is set.
+ * Brand colors live in src/theme/variables.scss.
  */
 
-/* @import "@ionic/angular/css/palettes/dark.always.css"; */
-/* @import "@ionic/angular/css/palettes/dark.class.css"; */
-@import '@ionic/angular/css/palettes/dark.system.css';
+/* Hide scrollbars app-wide to maximise usable space. Scrolling still works. */
+::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+}
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+/**
+ * Go2M motion system: subtle entrances, loading shimmer and tap feedback.
+ * Durations are short on purpose; everything collapses to instant when the
+ * user prefers reduced motion.
+ */
+@keyframes go2m-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes go2m-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes go2m-pop-in {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { transform: scale(1.05); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes go2m-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes go2m-sheet-up {
+  from { opacity: 0.4; transform: translateY(48px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes go2m-zoom-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.anim-fade-up {
+  animation: go2m-fade-up 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.anim-fade-in {
+  animation: go2m-fade-in 0.3s ease backwards;
+}
+
+.anim-pop-in {
+  animation: go2m-pop-in 0.32s cubic-bezier(0.2, 0.7, 0.3, 1.2) backwards;
+}
+
+/* Shimmering placeholder used while real content loads. */
+.skeleton {
+  border-radius: 12px;
+  background: linear-gradient(
+    100deg,
+    var(--ion-color-light-shade, #e9e4dc) 30%,
+    #fbfaf8 50%,
+    var(--ion-color-light-shade, #e9e4dc) 70%
+  );
+  background-size: 200% 100%;
+  animation: go2m-shimmer 1.4s linear infinite;
+}
+
+/* Press feedback for cards and tiles (Ionic already ripples buttons). */
+.pressable {
+  transition: transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pressable:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade-up,
+  .anim-fade-in,
+  .anim-pop-in,
+  .skeleton {
+    animation: none;
+  }
+
+  .pressable {
+    transition: none;
+  }
+}
+/**
+ * Leaflet restaurant pins. These MUST live here (not in a page stylesheet):
+ * Leaflet creates marker DOM at runtime, so Angular's view encapsulation
+ * never applies page-scoped styles to them.
+ */
+.go2m-pin {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #da291c;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3px rgba(255, 199, 44, 0.9),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+
+  span {
+    font-size: 13px;
+    font-weight: 800;
+    color: #da291c;
+    line-height: 1;
+  }
+
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &.no-photo {
+    background: #da291c;
+
+    span {
+      color: #fff;
+    }
+  }
+}
+
+/**
+ * Keep the required © OpenStreetMap credit legible but unobtrusive.
+ * (Global scope: Leaflet builds this node at runtime, so page styles miss it.)
+ * Do not set display:none — the OSM tile license requires visible attribution.
+ */
+.leaflet-control-attribution {
+  font-size: 9px !important;
+  line-height: 1.5;
+  background: rgba(255, 255, 255, 0.65) !important;
+  padding: 1px 6px !important;
+  border-radius: 8px 0 0 0;
+  color: #8a8a8a;
+}
+
+.leaflet-control-attribution a {
+  color: #8a8a8a;
+}
+
+/**
+ * The mobile tab bar floats above page content (64px tall + 16px margins),
+ * so the last section of a tab page would scroll underneath it. Put an empty
+ * <div class="tab-bottom-spacer" aria-hidden="true"></div> as the last child
+ * of the page's ion-content to keep everything reachable. The tab bar now shows
+ * at every width, so this is never hidden.
+ */
+.tab-bottom-spacer {
+  height: calc(104px + env(safe-area-inset-bottom, 0px));
+}

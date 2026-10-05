@@ -1,3 +1,15 @@
 export const environment = {
-  production: true
+  production: true,
+  firebase: {
+    apiKey: 'AIzaSyDfNuwJKCo6qlz2EoUYv07CwHg0af5DuTw',
+    authDomain: 'go2m-71c83.firebaseapp.com',
+    projectId: 'go2m-71c83',
+    messagingSenderId: '949670134125',
+    appId: '1:949670134125:web:9652dabdfb3654ae445a64',
+  },
+  supabase: {
+    url: 'https://uehhmoxxzdnyorgibwva.supabase.co',
+    publishableKey: 'sb_publishable_ObauBXhMh4m-WEMeY1hiEQ_y1DNQFVS',
+    bucket: 'go2m-photos',
+  },
 };

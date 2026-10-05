@@ -1,0 +1,183 @@
+<ion-header class="brand-bar">
+  <ion-toolbar>
+    <ion-title>Account</ion-title>
+    @if (signedIn()) {
+      <ion-buttons slot="end">
+        <ion-button (click)="logout()" aria-label="Sign out">
+          <ion-icon slot="icon-only" name="log-out-outline"></ion-icon>
+        </ion-button>
+      </ion-buttons>
+    }
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="wrap">
+    @if (!signedIn()) {
+      <div class="panel center">
+        <img src="assets/logo-full.png" alt="Go2M Culinary Location" class="logo" width="1254" height="1254" decoding="async" />
+        <h2>You are not signed in</h2>
+        <p>Log in or create an account to see nearby restaurants and manage your shop.</p>
+        <ion-button expand="block" color="primary" (click)="go('/login')">Sign in / Sign up</ion-button>
+      </div>
+    } @else {
+      <div class="panel identity">
+        <button type="button" class="avatar-btn" (click)="photoInput.click()"
+                [disabled]="uploadingPhoto()" aria-label="Change profile photo">
+          @if (userData.photoURL()) {
+            <img class="avatar-photo" [src]="userData.photoURL()" [alt]="auth.displayName()" />
+          } @else {
+            <span class="avatar">{{ auth.initials() }}</span>
+          }
+          <span class="camera-badge" aria-hidden="true">
+            <ion-icon name="camera-outline"></ion-icon>
+          </span>
+        </button>
+        <input #photoInput type="file" class="file-input" accept="image/jpeg,image/png,image/webp"
+               (change)="changePhoto($event)" aria-label="Upload a profile photo" />
+        <div class="who">
+          <h2>{{ auth.displayName() }}</h2>
+          <p>{{ auth.user()?.email }}</p>
+      <span class="badge" [class.restaurant]="isRestaurant()" [class.admin]="isAdmin()">
+        <ion-icon [name]="identityIcon()"></ion-icon>
+        {{ identityLabel() }}
+      </span>
+          @if (uploadingPhoto()) {
+            <p class="muted">Uploading photo…</p>
+          }
+          @if (photoErr()) {
+            <p class="error">{{ photoErr() }}</p>
+          }
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Quick actions</h3>
+        <ion-list lines="none">
+          <ion-item button detail (click)="go('/tabs/discover')">
+            <ion-icon slot="start" name="map-outline"></ion-icon>
+            <ion-label>
+              <h3>Discover</h3>
+              <p>Find restaurants near you</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/tabs/saved')">
+            <ion-icon slot="start" name="heart-outline"></ion-icon>
+            <ion-label>
+              <h3>Saved</h3>
+              <p>{{ savedCount() }} favorite{{ savedCount() === 1 ? '' : 's' }} · {{ userData.recentlyViewed().length }} recently viewed</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/my-reviews')">
+            <ion-icon slot="start" name="star-outline"></ion-icon>
+            <ion-label>
+              <h3>My Reviews</h3>
+              <p>{{ userData.myReviews().length }} review{{ userData.myReviews().length === 1 ? '' : 's' }} written</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/preferences')">
+            <ion-icon slot="start" name="sparkles-outline"></ion-icon>
+            <ion-label>
+              <h3>Personalization</h3>
+              <p>Cravings, budget and distance</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/decide')">
+            <ion-icon slot="start" name="dice-outline"></ion-icon>
+            <ion-label>
+              <h3>Help me decide</h3>
+              <p>Answer 3 questions, get matched</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/welcome')">
+            <ion-icon slot="start" name="help-circle-outline"></ion-icon>
+            <ion-label>
+              <h3>Setup guide</h3>
+              <p>Replay the welcome walkthrough</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/settings')">
+            <ion-icon slot="start" name="settings-outline"></ion-icon>
+            <ion-label>
+              <h3>Settings</h3>
+              <p>Appearance, security, privacy, help and legal</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button detail (click)="go('/notifications')">
+            <ion-icon slot="start" name="notifications-outline"></ion-icon>
+            <ion-label>
+              <h3>Notifications</h3>
+              <p>
+                @if (notifications.unreadCount() > 0) {
+                  {{ notifications.unreadCount() }} unread
+                } @else {
+                  Reviews, replies and admin decisions
+                }
+              </p>
+            </ion-label>
+          </ion-item>
+
+          @if (isRestaurant()) {
+            <ion-item button detail (click)="go('/tabs/manage')">
+              <ion-icon slot="start" name="storefront-outline"></ion-icon>
+              <ion-label>
+                <h3>My Restaurant</h3>
+                <p>Details, location and menu</p>
+              </ion-label>
+            </ion-item>
+          }
+
+          @if (isAdmin()) {
+            <ion-item button detail (click)="go('/admin')">
+              <ion-icon slot="start" name="shield-checkmark-outline"></ion-icon>
+              <ion-label>
+                <h3>Admin Console</h3>
+                <p>Approvals, users, reports and reviews</p>
+              </ion-label>
+            </ion-item>
+          }
+        </ion-list>
+      </div>
+
+      @if (isRestaurant()) {
+        <div class="panel">
+          <h3>Restaurant status</h3>
+          @if (loading()) {
+            <app-loader [inline]="true" message="Checking status…" />
+          } @else if (err()) {
+            <p class="error">{{ err() }}</p>
+          } @else {
+            <ion-list lines="none">
+              <ion-item>
+                <ion-label>
+                  <h3>Published</h3>
+                  <p>{{ restaurantName() || 'Not published yet — open My Restaurant to publish.' }}</p>
+                </ion-label>
+                <ion-note slot="end" [color]="restaurantName() ? 'success' : 'medium'">
+                  {{ restaurantName() ? 'Live' : 'Draft' }}
+                </ion-note>
+              </ion-item>
+            </ion-list>
+          }
+        </div>
+      }
+
+      <div class="panel">
+        <h3>Session</h3>
+        <ion-button expand="block" color="danger" fill="outline" (click)="logout()">
+          <ion-icon slot="start" name="log-out-outline"></ion-icon>
+          Sign out
+        </ion-button>
+      </div>
+    }
+  </div>
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+</ion-content>

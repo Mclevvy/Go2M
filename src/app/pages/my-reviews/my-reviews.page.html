@@ -1,0 +1,46 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/account"></ion-back-button></ion-buttons>
+    <ion-title>My Reviews</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="app-bg">
+  @if (loading()) {
+    <app-loader message="Loading your reviews…" />
+  } @else if (reviews().length === 0) {
+    <div class="page-pad">
+      <app-empty
+        message="No reviews yet."
+        detail="Community reviews are what other diners thought of a restaurant after eating there. Open a restaurant to share yours." />
+    </div>
+  } @else {
+    <div class="page-pad">
+      <p class="intro">Reviews you wrote about restaurants you visited.</p>
+
+      @for (r of reviews(); track r.restaurantId) {
+        <article class="row">
+          <div class="head">
+            <h2>{{ r.restaurantName || 'Restaurant' }}</h2>
+            <span class="stars">
+              @for (s of [1, 2, 3, 4, 5]; track s) {
+                <ion-icon [name]="s <= r.rating ? 'star' : 'star-outline'"></ion-icon>
+              }
+            </span>
+          </div>
+          <p class="meta">
+            <ion-icon name="time-outline"></ion-icon>
+            <span>{{ label(r) }}</span>
+            @if (isEdited(r)) {
+              <span class="edited-badge">Edited</span>
+            }
+          </p>
+          <ion-button size="small" fill="outline" color="primary" (click)="edit(r)">
+            <ion-icon slot="start" name="create-outline"></ion-icon>
+            Edit review
+          </ion-button>
+        </article>
+      }
+    </div>
+  }
+</ion-content>

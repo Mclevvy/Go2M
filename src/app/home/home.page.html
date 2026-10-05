@@ -1,20 +1,253 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>
-      Blank
-    </ion-title>
+<ion-header class="ion-no-border home-header">
+  <ion-toolbar class="header-brand">
+    <div class="brand">
+      <img class="brand-logo" src="assets/logo-mark.png" alt="Go2M logo" />
+      <strong class="brand-name">Go<span class="two">2</span>M</strong>
+    </div>
+    <ion-buttons slot="end">
+      <ion-button class="bell" (click)="go('/notifications')" aria-label="Notifications">
+        <ion-icon slot="icon-only" name="notifications-outline"></ion-icon>
+        @if (notifications.unreadCount() > 0) {
+          <span class="bell-dot">{{ notifications.unreadCount() }}</span>
+        }
+      </ion-button>
+      <ion-button class="avatar-btn" aria-label="Profile" (click)="go('/tabs/account')">
+        @if (userData.photoURL()) {
+          <img class="avatar-photo" [src]="userData.photoURL()" alt="Profile" />
+        } @else {
+          <span class="avatar-initial">{{ auth.initials() || 'G' }}</span>
+        }
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+
+  <ion-toolbar class="search-toolbar">
+    <div class="search-wrap">
+      <ion-searchbar class="main-search" placeholder="Search a place, craving, or food" [debounce]="250"
+                     searchIcon="search-outline"
+                     [value]="term()" (ionInput)="onSearch($event)" (ionChange)="onSearchCommit()"></ion-searchbar>
+      <ion-button class="filter-btn" fill="solid" color="primary" (click)="openFilters()" aria-label="Filters">
+        <ion-icon name="options-outline" slot="icon-only"></ion-icon>
+        @if (hasFilters()) {
+          <span class="filter-dot"></span>
+        }
+      </ion-button>
+    </div>
   </ion-toolbar>
 </ion-header>
 
-<ion-content [fullscreen]="true">
-  <ion-header collapse="condense">
-    <ion-toolbar>
-      <ion-title size="large">Blank</ion-title>
-    </ion-toolbar>
-  </ion-header>
+<ion-content class="app-bg">
+  <ion-refresher slot="fixed" pullingText="Pull to refresh" refreshingText="Refreshing…"
+                  (ionRefresh)="doRefresh($any($event))">
+    <ion-refresher-content></ion-refresher-content>
+  </ion-refresher>
 
-  <div id="container">
-    <strong>Ready to create an app?</strong>
-    <p>Start with Ionic <a target="_blank" rel="noopener noreferrer" href="https://ionicframework.com/docs/components">UI Components</a></p>
+  @if (promoted().length > 0) {
+    <div class="promo-section">
+      <div class="section-header">
+        <h2>Promotions</h2>
+      </div>
+      <div class="promo-carousel">
+        @for (p of promoted(); track p.id; let i = $index) {
+          <div class="promo-card anim-fade-up pressable" [style.animation-delay.ms]="(i % 6) * 70" (click)="open(p)">
+            <div class="promo-icon"><ion-icon name="ticket-outline"></ion-icon></div>
+            <div class="promo-text">
+              <strong>{{ p.promo }}</strong>
+              <span>{{ p.name }} · {{ formatDistance(p.distanceM) }}</span>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="categories-section">
+    <div class="category-carousel">
+      @for (c of cravings; track c; let i = $index) {
+        <div class="category-item anim-fade-up pressable" [style.animation-delay.ms]="(i % 13) * 40"
+             [class.active]="activeCravings().has(c)" (click)="toggleCraving(c)">
+          <div class="category-icon">
+            <ion-icon [name]="cravingIcon[c]"></ion-icon>
+          </div>
+          <span class="category-label">{{ c }}</span>
+        </div>
+      }
+    </div>
   </div>
+
+  <!-- Map first: always mounted so Leaflet keeps its size, hidden in list mode -->
+  <div class="map-section">
+    <div class="section-header">
+      <h2>Nearby on map <span class="count">· {{ shown().length }} places</span></h2>
+      <ion-segment class="view-toggle" [value]="view()" (ionChange)="setView($event)">
+        <ion-segment-button value="map">
+          <ion-icon name="map-outline"></ion-icon>
+          <ion-label>Map</ion-label>
+        </ion-segment-button>
+        <ion-segment-button value="list">
+          <ion-icon name="list-outline"></ion-icon>
+          <ion-label>List</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+    </div>
+
+    <div class="map-container anim-fade-in" [class.hidden]="view() === 'list'">
+      <div #mapEl id="map"></div>
+      <ion-button class="layers-btn" size="small" shape="round" color="light" (click)="toggleMapStyle()"
+                  [attr.aria-label]="mapStyle() === 'streets' ? 'Switch to satellite view' : 'Switch to street map'">
+        <ion-icon slot="icon-only" name="layers-outline"></ion-icon>
+      </ion-button>
+      <ion-button class="recenter" size="small" shape="round" color="light" (click)="recenter()" aria-label="Recenter">
+        <ion-icon slot="icon-only" name="locate"></ion-icon>
+      </ion-button>
+    </div>
+  </div>
+
+  <div class="popular-section">
+    <div class="section-header">
+      <h2>Popular Restaurant</h2>
+      <ion-button fill="clear" color="primary" class="see-all" (click)="setViewToList()">See All</ion-button>
+    </div>
+
+    @if (loading()) {
+      <p class="loading-cap anim-fade-in">Finding food near you…</p>
+      <div class="restaurant-list">
+        @for (n of [0, 1, 2]; track n) {
+          <div class="skeleton-card anim-fade-in" [style.animation-delay.ms]="n * 90" aria-hidden="true">
+            <div class="skeleton skeleton-media"></div>
+            <div class="skeleton-body">
+              <div class="skeleton skeleton-line"></div>
+              <div class="skeleton skeleton-line short"></div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (error()) {
+      <p class="empty">{{ error() }}</p>
+    } @else if (shown().length === 0) {
+      <p class="empty">
+        No restaurants found here yet. Try clearing filters.
+        @if (hasFilters()) {
+          <br /><ion-button size="small" fill="clear" (click)="clearFilters()">Clear filters</ion-button>
+        }
+        <br />
+        <ion-button size="small" color="secondary" (click)="go('/decide')">
+          <ion-icon slot="start" name="dice-outline"></ion-icon>
+          Let Go2M decide for me
+        </ion-button>
+      </p>
+    } @else if (sections().length > 0) {
+      @for (s of sections(); track s.title) {
+        <h3 class="group-title anim-fade-in"><ion-icon [name]="s.icon"></ion-icon> {{ s.title }}</h3>
+        <div class="restaurant-list">
+          @for (p of s.places; track p.id; let i = $index) {
+            <div class="anim-fade-up" [style.animation-delay.ms]="(i % 8) * 60">
+              <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: p }"></ng-container>
+            </div>
+          }
+        </div>
+      }
+    } @else {
+      <div class="restaurant-list">
+        @for (p of shown(); track p.id; let i = $index) {
+          <div class="anim-fade-up" [style.animation-delay.ms]="(i % 8) * 60">
+            <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: p }"></ng-container>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <ng-template #card let-p>
+    <div class="restaurant-card pressable" (click)="open(p)">
+            <div class="card-image">
+              @if (p.coverPhoto) {
+                <img [src]="p.coverPhoto" loading="lazy" [alt]="p.name" />
+              } @else if (p.logo) {
+                <div class="logo-cover-wrap"><img [src]="p.logo" loading="lazy" [alt]="p.name" /></div>
+              } @else {
+                <div class="initial-cover-wrap"><span>{{ initialOf(p.name) }}</span></div>
+              }
+        @if (p.promo) {
+          <span class="badge promo">{{ p.promo }}</span>
+        }
+        <button type="button" class="fav-btn" [class.active]="isFav(p)" (click)="toggleFav($event, p)"
+                [attr.aria-label]="isFav(p) ? 'Remove from favorites' : 'Save to favorites'">
+          <ion-icon [name]="isFav(p) ? 'heart' : 'heart-outline'"></ion-icon>
+        </button>
+        <span class="open-badge" [class.open]="p.openNow">{{ p.openNow ? 'Open' : 'Closed' }}</span>
+        <span class="dist-badge">{{ formatDistance(p.distanceM) }}</span>
+      </div>
+
+      <div class="card-info">
+        <div class="card-header">
+          <h3>{{ p.name }}</h3>
+          <div class="rating-badge">
+            <ion-icon name="star"></ion-icon>
+            <span>{{ ratingBadge(p) }}</span>
+          </div>
+        </div>
+        <p class="meta">{{ (p.tags.join(' • ') || p.category || p.address) }} · {{ priceLabel(p.priceLevel) }}</p>
+
+        <div class="bottom-info">
+          <span class="info-main">
+            <ion-icon name="time-outline"></ion-icon>
+            {{ p.openNow ? 'Open now' : 'Closed' }} · {{ formatDistance(p.distanceM) }}
+          </span>
+          <span class="info-sub">{{ reviewCountLabel(p) }}</span>
+        </div>
+      </div>
+    </div>
+  </ng-template>
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+
+  <ion-modal class="filter-sheet" [isOpen]="filtersOpen()" [breakpoints]="[0, 0.9]" [initialBreakpoint]="0.9"
+             (didDismiss)="closeFilters()">
+    <ng-template>
+      <ion-header class="ion-no-border">
+        <ion-toolbar>
+          <ion-title>Filters</ion-title>
+          <ion-buttons slot="end">
+            <ion-button fill="clear" color="medium" (click)="clearFilters()">Clear all</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="ion-padding sheet-content">
+        <h4 class="sheet-label">Budget</h4>
+        <ion-segment [value]="'' + maxPrice()" (ionChange)="onBudget($event)">
+          <ion-segment-button value="0"><ion-label>Any</ion-label></ion-segment-button>
+          <ion-segment-button value="1"><ion-label>₱</ion-label></ion-segment-button>
+          <ion-segment-button value="2"><ion-label>₱₱</ion-label></ion-segment-button>
+          <ion-segment-button value="3"><ion-label>₱₱₱</ion-label></ion-segment-button>
+        </ion-segment>
+
+        <h4 class="sheet-label">Distance</h4>
+        <ion-segment [value]="'' + maxDistance()" (ionChange)="onDistance($event)">
+          <ion-segment-button value="0"><ion-label>Any</ion-label></ion-segment-button>
+          <ion-segment-button value="500"><ion-label>500m</ion-label></ion-segment-button>
+          <ion-segment-button value="1000"><ion-label>1km</ion-label></ion-segment-button>
+          <ion-segment-button value="3000"><ion-label>3km</ion-label></ion-segment-button>
+          <ion-segment-button value="5000"><ion-label>5km</ion-label></ion-segment-button>
+        </ion-segment>
+
+        <h4 class="sheet-label">Sort by</h4>
+        <ion-select class="sheet-select" interface="popover" [value]="sort()" (ionChange)="setSort($event)">
+          <ion-select-option value="distance">Nearest first</ion-select-option>
+          <ion-select-option value="rating">Top rated</ion-select-option>
+          <ion-select-option value="newest">Newest</ion-select-option>
+          <ion-select-option value="price">Budget friendly</ion-select-option>
+        </ion-select>
+
+        <div class="sheet-row">
+          <span>Open now only</span>
+          <ion-toggle [checked]="openOnly()" (ionChange)="onOpenOnly($event)" aria-label="Open now only"></ion-toggle>
+        </div>
+
+        <ion-button expand="block" color="primary" class="sheet-apply" (click)="closeFilters()">
+          Show {{ shown().length }} place{{ shown().length === 1 ? '' : 's' }}
+        </ion-button>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
 </ion-content>

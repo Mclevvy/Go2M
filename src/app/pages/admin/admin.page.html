@@ -1,0 +1,279 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-title>Go2M Admin</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="reload()" aria-label="Reload section">
+        <ion-icon slot="icon-only" name="refresh-outline"></ion-icon>
+      </ion-button>
+      <ion-button (click)="logout()" aria-label="Sign out">
+        <ion-icon slot="icon-only" name="log-out-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="shell">
+    <nav class="side" aria-label="Admin sections">
+      @for (s of sections; track s.id) {
+        <button type="button" [class.active]="section() === s.id" (click)="open(s.id)">
+          <ion-icon [name]="s.icon"></ion-icon>
+          {{ s.label }}
+        </button>
+      }
+    </nav>
+
+    <main class="main">
+      @if (busy()) { <app-loader [inline]="true" message="Working…" /> }
+
+      @if (note()) { <p class="note">{{ note() }}</p> }
+      @if (problem()) { <p class="problem">{{ problem() }}</p> }
+
+      <!-- Dashboard -->
+      @if (section() === 'dashboard') {
+        <h1>Overview</h1>
+        <div class="cards">
+          <div class="card"><span>Users</span><strong>{{ stats()?.users ?? '—' }}</strong></div>
+          <div class="card"><span>Restaurants</span><strong>{{ stats()?.restaurants ?? '—' }}</strong></div>
+          <div class="card warn"><span>Pending approval</span><strong>{{ stats()?.pending ?? '—' }}</strong></div>
+          <div class="card warn"><span>Open reports</span><strong>{{ stats()?.reports ?? '—' }}</strong></div>
+          <div class="card"><span>Reviews</span><strong>{{ stats()?.reviews ?? '—' }}</strong></div>
+          <div class="card"><span>Categories</span><strong>{{ stats()?.categories ?? '—' }}</strong></div>
+        </div>
+        <p class="hint">New restaurants start as <strong>pending</strong>. Approve them to make them visible on Discover.</p>
+      }
+
+      <!-- Restaurants -->
+      @if (section() === 'restaurants') {
+        <h1>Restaurant approval</h1>
+        <ion-segment [value]="statusFilter()" (ionChange)="applyStatusFilter($any($event).detail.value)">
+          <ion-segment-button value=""><ion-label>All</ion-label></ion-segment-button>
+          @for (s of statuses; track s) {
+            <ion-segment-button [value]="s"><ion-label>{{ s }}</ion-label></ion-segment-button>
+          }
+        </ion-segment>
+
+        @for (r of restaurants(); track r.id) {
+          <ion-card class="row">
+            <ion-card-header>
+              <ion-card-title>{{ r.name }}</ion-card-title>
+              <ion-card-subtitle>
+                {{ r.address || 'No address' }} · {{ r.ownerEmail || r.ownerName || 'unknown owner' }}
+              </ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content>
+              <p class="meta">
+                <ion-badge [color]="r.status === 'approved' ? 'success' : r.status === 'pending' ? 'warning' : 'danger'">{{ r.status }}</ion-badge>
+                @if (r.verified) { <ion-badge color="primary">verified</ion-badge> }
+                @if (r.rating) { <span>★ {{ r.rating.toFixed(1) }}{{ r.ratingCount ? ' (' + r.ratingCount + ')' : '' }}</span> }
+                <span>{{ r.itemCount }} items</span>
+                <span>{{ r.openNow ? 'open' : 'closed' }}</span>
+              </p>
+              <div class="actions">
+                @if (r.status !== 'approved') {
+                  <ion-button size="small" color="success" (click)="setStatus(r, 'approved')">
+                    <ion-icon slot="start" name="checkmark-circle-outline"></ion-icon>Approve
+                  </ion-button>
+                }
+                @if (r.status !== 'rejected') {
+                  <ion-button size="small" color="medium" (click)="setStatus(r, 'rejected')">
+                    <ion-icon slot="start" name="close-circle-outline"></ion-icon>Reject
+                  </ion-button>
+                }
+                @if (r.status !== 'suspended') {
+                  <ion-button size="small" color="danger" (click)="setStatus(r, 'suspended')">
+                    <ion-icon slot="start" name="ban-outline"></ion-icon>Suspend
+                  </ion-button>
+                }
+                <ion-toggle [checked]="r.verified" (ionChange)="setVerified(r, $any($event).detail.checked)">Verified</ion-toggle>
+              </div>
+            </ion-card-content>
+          </ion-card>
+        } @empty {
+          <p class="hint">No restaurants in this state.</p>
+        }
+      }
+
+      <!-- Users -->
+      @if (section() === 'users') {
+        <h1>Users</h1>
+        <ion-input label="Search name or email" labelPlacement="floating" fill="none"
+                   [ngModel]="userSearch()" (ngModelChange)="applyUserSearch($event)"></ion-input>
+
+        @for (u of users(); track u.uid) {
+          <ion-card class="row">
+            <ion-card-header>
+              <ion-card-title>{{ u.fullName || 'No name' }}</ion-card-title>
+              <ion-card-subtitle>{{ u.email || u.uid }} · joined {{ u.joined }}</ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content>
+              <div class="actions">
+                <ion-select label="Role" labelPlacement="stacked" fill="none" [value]="u.role"
+                            (ionChange)="changeRole(u, $any($event).detail.value)">
+                  <ion-select-option value="customer">customer</ion-select-option>
+                  <ion-select-option value="restaurant">restaurant</ion-select-option>
+                  <ion-select-option value="admin">admin</ion-select-option>
+                </ion-select>
+                @if (u.disabled) {
+                  <ion-button size="small" color="success" (click)="toggleUser(u, false)">Restore</ion-button>
+                } @else {
+                  <ion-button size="small" color="danger" (click)="toggleUser(u, true)">Disable</ion-button>
+                }
+              </div>
+            </ion-card-content>
+          </ion-card>
+        } @empty {
+          <p class="hint">No users match.</p>
+        }
+      }
+
+      <!-- Reports -->
+      @if (section() === 'reports') {
+        <h1>Reports</h1>
+        @for (r of reports(); track r.id) {
+          <ion-card class="row">
+            <ion-card-header>
+              <ion-card-title><ion-icon name="flag-outline"></ion-icon> {{ r.reason }}</ion-card-title>
+              <ion-card-subtitle>{{ r.placeName }} · {{ formatDate(r.createdAt) }} · {{ r.reporter }}</ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content>
+              @if (r.details) { <p class="comment">{{ r.details }}</p> }
+              <ion-button size="small" color="success" (click)="resolve(r)">Mark resolved</ion-button>
+            </ion-card-content>
+          </ion-card>
+        } @empty {
+          <p class="hint">No open reports.</p>
+        }
+      }
+
+      <!-- Reviews -->
+      @if (section() === 'reviews') {
+        <h1>Reviews</h1>
+
+        @if (reviewReports().length) {
+          <ion-card class="row flagged">
+            <ion-card-header>
+              <ion-card-title><ion-icon name="flag-outline"></ion-icon> Reported by restaurants</ion-card-title>
+              <ion-card-subtitle>
+                A report opens a queue entry. It does not hide or remove the review.
+              </ion-card-subtitle>
+            </ion-card-header>
+            @for (rr of reviewReports(); track rr.id) {
+              <ion-card-content>
+                <p class="comment">
+                  <strong>{{ rr.restaurantName }}</strong> reported a review by {{ rr.authorName }}.
+                </p>
+                <p class="hint">Reason: {{ rr.reason }} · {{ formatDate(rr.createdAt) }}</p>
+                @if (rr.detail) { <p class="comment">{{ rr.detail }}</p> }
+                <ion-button size="small" color="success" (click)="resolveReviewReport(rr)">
+                  Close report, keep review
+                </ion-button>
+                <ion-button size="small" color="danger" (click)="removeReportedReview(rr)">
+                  <ion-icon slot="start" name="trash-outline"></ion-icon>Remove review
+                </ion-button>
+              </ion-card-content>
+            }
+          </ion-card>
+        }
+
+        @for (r of reviews(); track r.id) {
+          <ion-card class="row">
+            <ion-card-header>
+              <ion-card-title>
+                <span class="stars">
+                  @for (s of [1, 2, 3, 4, 5]; track s) {
+                    <ion-icon [name]="s <= r.rating ? 'star' : 'star-outline'"></ion-icon>
+                  }
+                </span>
+                {{ r.restaurantName }}
+              </ion-card-title>
+              <ion-card-subtitle>{{ r.authorName }} · {{ formatDate(r.createdAt) }}</ion-card-subtitle>
+            </ion-card-header>
+            <ion-card-content>
+              @if (r.comment) { <p class="comment">“{{ r.comment }}”</p> }
+              @if (r.reply) { <p class="reply">Owner reply: {{ r.reply }}</p> }
+
+              @if (revisionsFor() === r.path) {
+                <div class="revisions">
+                  <p class="hint">Private edit history. Customers and restaurants cannot see this.</p>
+                  @for (rev of revisions(); track rev.id) {
+                    <p class="comment">
+                      v{{ rev.id }} · {{ rev.rating }}★ · {{ rev.comment || '(no comment)' }}
+                      · archived {{ formatDate(rev.savedAt) }}
+                    </p>
+                  } @empty {
+                    <p class="hint">This review was never edited.</p>
+                  }
+                </div>
+              }
+
+              <ion-button size="small" fill="clear" color="medium" (click)="revisionsFor() === r.path ? closeRevisions() : showRevisions(r)">
+                <ion-icon slot="start" name="time-outline"></ion-icon>
+                {{ revisionsFor() === r.path ? 'Hide history' : 'Edit history' }}
+              </ion-button>
+              <ion-button size="small" color="danger" (click)="removeReview(r)">
+                <ion-icon slot="start" name="trash-outline"></ion-icon>Remove
+              </ion-button>
+            </ion-card-content>
+          </ion-card>
+        } @empty {
+          <p class="hint">No reviews yet.</p>
+        }
+      }
+
+      <!-- Categories -->
+      @if (section() === 'categories') {
+        <h1>Categories</h1>
+        <div class="add-row">
+          <ion-input label="Name" labelPlacement="floating" fill="none"
+                     [ngModel]="newCategory().name" (ngModelChange)="patchCategory({ name: $event })"></ion-input>
+          <ion-select label="Kind" labelPlacement="floating" fill="none" [value]="newCategory().kind"
+                      (ionChange)="patchCategory({ kind: $any($event).detail.value })">
+            <ion-select-option value="food">food</ion-select-option>
+            <ion-select-option value="restaurant">restaurant</ion-select-option>
+          </ion-select>
+          <ion-button expand="block" color="secondary" (click)="addCategory()">
+            <ion-icon slot="start" name="add-outline"></ion-icon>Add category
+          </ion-button>
+        </div>
+
+        <ion-list lines="full">
+          @for (c of categories(); track c.id) {
+            <ion-item>
+              <ion-label>
+                <ion-icon [name]="c.kind === 'food' ? 'fast-food-outline' : 'storefront-outline'"></ion-icon>
+                {{ c.name }} <ion-note>({{ c.kind }})</ion-note>
+              </ion-label>
+              <ion-button slot="end" fill="clear" color="danger" (click)="removeCategory(c)" aria-label="Delete">
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-button>
+            </ion-item>
+          } @empty {
+            <ion-item lines="none"><ion-label>No categories yet.</ion-label></ion-item>
+          }
+        </ion-list>
+      }
+
+      <!-- System -->
+      @if (section() === 'system') {
+        <h1>System settings</h1>
+        <ion-list lines="full">
+          <ion-item>
+            <ion-label>Maintenance mode</ion-label>
+            <ion-toggle slot="end" [checked]="config().maintenance"
+                        (ionChange)="patchConfig({ maintenance: $any($event).detail.checked })"></ion-toggle>
+          </ion-item>
+          <ion-item>
+            <ion-label>Allow new registrations</ion-label>
+            <ion-toggle slot="end" [checked]="config().allowRegistrations"
+                        (ionChange)="patchConfig({ allowRegistrations: $any($event).detail.checked })"></ion-toggle>
+          </ion-item>
+        </ion-list>
+        <ion-textarea label="Announcement banner" labelPlacement="floating" fill="none" autoGrow
+                      [ngModel]="config().announcement" (ngModelChange)="patchConfig({ announcement: $event })"></ion-textarea>
+        <ion-button expand="block" color="primary" (click)="saveConfig()">Save settings</ion-button>
+        <p class="hint">Stored in <code>config/app</code>. The customer app does not read it yet.</p>
+      }
+    </main>
+  </div>
+</ion-content>

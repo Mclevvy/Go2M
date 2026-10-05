@@ -1,0 +1,20 @@
+@if (inline()) {
+  <div class="loader-inline" role="status" aria-label="Loading">
+    <span class="loader-logo-wrap small" aria-hidden="true">
+      <img class="loader-logo" src="assets/logo-mark.png" alt="" />
+    </span>
+    @if (message()) {
+      <span>{{ message() }}</span>
+    }
+  </div>
+} @else {
+  <div class="loader-block" role="status" aria-label="Loading">
+    <span class="loader-logo-wrap" aria-hidden="true">
+      <img class="loader-logo" src="assets/logo-mark.png" alt="Loading" />
+    </span>
+    <div class="skeleton loader-bar" aria-hidden="true"></div>
+    @if (message()) {
+      <p>{{ message() }}</p>
+    }
+  </div>
+}

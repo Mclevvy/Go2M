@@ -1,16 +1,22 @@
 // This file can be replaced during build by using the `fileReplacements` array.
 // `ng build` replaces `environment.ts` with `environment.prod.ts`.
-// The list of file replacements can be found in `angular.json`.
 
 export const environment = {
-  production: false
+  production: false,
+  firebase: {
+    apiKey: 'AIzaSyDfNuwJKCo6qlz2EoUYv07CwHg0af5DuTw',
+    authDomain: 'go2m-71c83.firebaseapp.com',
+    projectId: 'go2m-71c83',
+    messagingSenderId: '949670134125',
+    appId: '1:949670134125:web:9652dabdfb3654ae445a64',
+  },
+  // Photos are hosted on Supabase because Firebase Storage requires the Blaze plan.
+  // Supabase Project Settings -> API. The publishable key is public by design; the
+  // Firebase ID token is forwarded with each request so Supabase policies can
+  // verify the uploader. See supabase-storage-policies.sql.
+  supabase: {
+    url: 'https://uehhmoxxzdnyorgibwva.supabase.co',
+    publishableKey: 'sb_publishable_ObauBXhMh4m-WEMeY1hiEQ_y1DNQFVS',
+    bucket: 'go2m-photos',
+  },
 };
-
-/*
- * For easier debugging in development mode, you can import the following file
- * to ignore zone related error stack frames such as `zone.run`, `zoneDelegate.invokeTask`.
- *
- * This import should be commented out in production mode because it will have a negative impact
- * on performance if an error is thrown.
- */
-// import 'zone.js/plugins/zone-error';  // Included with Angular CLI.

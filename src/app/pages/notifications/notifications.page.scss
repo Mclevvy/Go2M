@@ -1,0 +1,42 @@
+/* Laptop: uncapped, each row stretched to ~1280px and the body copy ran to a
+   ~1100px line length. Capped to the app's 720px column. */
+ion-list {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.foot {
+  padding: 18px 16px 28px;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+ion-item.unread {
+  --background: rgba(214, 40, 40, 0.05);
+
+  h3 {
+    font-weight: 800;
+
+    ion-badge {
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+  }
+}
+
+ion-item ion-icon[slot='start'] {
+  font-size: 22px;
+  margin-top: 2px;
+}
+
+.center { display: flex; justify-content: center; padding: 40px; }
+
+.empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--ion-color-medium);
+
+  ion-icon { font-size: 44px; opacity: 0.5; }
+  h2 { margin: 10px 0 6px; color: var(--ion-color-dark); font-size: 1.1rem; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; }
+}

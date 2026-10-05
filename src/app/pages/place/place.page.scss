@@ -1,0 +1,956 @@
+/* Restaurant Profile */
+
+ion-content {
+  --background: var(--ion-color-light);
+}
+
+.hero-header {
+  position: relative;
+  background: var(--ion-color-primary);
+  border-radius: 0 0 32px 32px;
+  overflow: visible;
+  padding-bottom: 24px;
+  margin-bottom: 32px;
+
+  .cover {
+    width: 100%;
+    height: 180px;
+    object-fit: cover;
+    border-radius: 0;
+    margin-bottom: -40px;
+  }
+
+  .cover-btn {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    line-height: 0;
+    background: transparent;
+  }
+
+  .placeholder-cover {
+    background: var(--ion-color-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 140px;
+
+    .cover-logo {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 4px solid rgba(255, 255, 255, 0.85);
+    }
+
+    .initial-large {
+      font-size: 64px;
+      font-weight: 800;
+      color: #fff;
+    }
+  }
+
+  .vendor-profile {
+    position: relative;
+    background: var(--ion-card-background, #fff);
+    margin: 0 24px;
+    border-radius: 24px;
+    padding: 24px;
+    padding-top: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    top: 50px;
+    border-top: 5px solid var(--ion-color-tertiary);
+  }
+
+  .identity-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 16px;
+
+    .logo,
+    .logo-initial {
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      margin-top: -88px;
+      margin-bottom: 12px;
+      border: 5px solid #fff;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+    }
+
+    .logo {
+      object-fit: cover;
+      background: var(--ion-color-light);
+    }
+
+    .logo-initial {
+      background: var(--ion-color-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 42px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .photo-btn {
+      padding: 0; background: none; border: 0; line-height: 0;
+    }
+
+    .vendor-name {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ion-color-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .vendor-meta {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ion-color-medium);
+      font-weight: 500;
+    }
+  }
+
+  .vendor-stats {
+    display: flex;
+    justify-content: space-around;
+    padding: 16px 0;
+    border-top: 1px solid var(--ion-color-light-shade);
+    border-bottom: 1px solid var(--ion-color-light-shade);
+    margin-bottom: 16px;
+
+    .stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+
+      .stat-value {
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--ion-color-dark);
+        &.rating-val {
+          color: #DA291C;
+          display: flex;
+          align-items: center;
+          gap: 4px;
+
+          ion-icon {
+            color: var(--ion-color-tertiary);
+          }
+        }
+        &.open { color: var(--ion-color-success); }
+        &.closed { color: var(--ion-color-medium); }
+      }
+      .stat-label {
+        font-size: 11px;
+        color: var(--ion-color-medium);
+        font-weight: 600;
+      }
+    }
+  }
+
+  .vendor-actions {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+
+    ion-button {
+      margin: 0;
+      flex: 1;
+      font-weight: 700;
+    }
+  }
+}
+
+.menu-sections {
+  padding: 40px 16px 16px; // compensate for the overlapping hero
+  max-width: 800px;
+  margin-inline: auto;
+}
+
+.section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 24px 0 16px;
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+  }
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+// Tablet: two fixed columns under an 800px cap left ~360px-wide cards with a
+// 120px image band, which reads as squat. Three columns inside the same cap
+// gives ~250px cards and keeps the image proportion.
+@media (min-width: 768px) {
+  .menu-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.menu-card {
+  background: var(--ion-card-background, #fff);
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+
+  .dish-img-wrap {
+    height: 120px;
+    background: var(--ion-color-light-shade);
+    position: relative;
+
+    .dish-photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .placeholder-dish {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%; height: 100%;
+      color: var(--ion-color-medium);
+
+      ion-icon {
+        font-size: 40px;
+      }
+    }
+
+    .avail-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: rgba(45, 211, 111, 0.95);
+      color: #fff;
+
+      &.off {
+        background: rgba(0, 0, 0, 0.65);
+      }
+    }
+  }
+
+  .dish-info {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .dish-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: auto;
+
+      .price {
+        font-weight: 800;
+        font-size: 15px;
+        color: var(--ion-color-dark);
+      }
+    }
+  }
+
+  .photo-btn { padding: 0; background: none; border: 0; cursor: pointer; display: block; width: 100%; height: 100%; }
+}
+
+.dish-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: flex-end;
+  animation: go2m-fade-in 0.22s ease backwards;
+
+.dish-detail-content {
+  background: var(--ion-card-background, #fff);
+    width: 100%;
+    // Tablet/laptop: width:100% alone made this sheet span the whole viewport,
+    // so a dish description stretched to ~1200px. Capped and centred like the
+    // panels above; below 560px the cap never engages and it stays full-bleed.
+    max-width: 560px;
+    margin-inline: auto;
+    max-height: 85vh;
+    border-radius: 24px 24px 0 0;
+    padding: 24px;
+    overflow-y: auto;
+    position: relative;
+    animation: go2m-sheet-up 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+
+    .close-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 5;
+      --padding-start: 10px;
+      --padding-end: 10px;
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .detail-header {
+      margin-bottom: 12px;
+      h3 { margin: 0 0 8px; font-size: 20px; font-weight: 800; }
+      p { margin: 0; font-size: 13px; color: var(--ion-color-medium); }
+    }
+
+    .detail-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+
+      .price {
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--ion-color-dark);
+      }
+      .category {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ion-color-medium);
+        background: var(--ion-color-light);
+        padding: 4px 10px;
+        border-radius: 8px;
+      }
+      .avail {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ion-color-success);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+
+        .dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: var(--ion-color-success);
+        }
+
+        &.off {
+          color: var(--ion-color-medium);
+
+          .dot {
+            background: var(--ion-color-medium);
+          }
+        }
+      }
+    }
+
+    .detail-sub {
+      margin: 4px 0;
+      font-size: 12px;
+      color: var(--ion-color-medium);
+
+      &.warn {
+        color: var(--ion-color-warning-shade, #e0af27);
+        font-weight: 600;
+      }
+    }
+
+    .dish-actions {
+      display: flex;
+      gap: 12px;
+      margin: 16px 0;
+      ion-button { flex: 1; --border-radius: 12px; font-weight: 700; }
+    }
+  }
+}
+
+.reviews {
+  padding: 24px 16px;
+  background: var(--ion-card-background, #fff);
+  margin-top: 16px;
+  // Laptop: same cap as .place-info and .menu-sections so the tab panels agree.
+  max-width: 800px;
+  margin-inline: auto;
+
+  .reviews-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      small {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--ion-color-dark);
+        background: rgba(255, 199, 44, 0.35);
+        border: 1px solid rgba(255, 199, 44, 0.7);
+        padding: 2px 10px;
+        border-radius: 999px;
+      }
+    }
+
+    /* The sort control was a flat --ion-color-light fill with no border, which
+       is the same treatment as the .tag chips and .edited-badge, so a tappable
+       control read as a static label. A bordered white surface matches the review
+       cards and reads as "control", and the taller hit area was needed anyway:
+       the old 9px padding made this the smallest target in the panel. */
+    .review-sort {
+      flex-shrink: 0;
+      max-width: 48%;
+      margin: 0;
+      --background: var(--ion-card-background, #fff);
+      background: var(--ion-card-background, #fff);
+      border: 1px solid var(--ion-color-light-shade, #d9d9d9);
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      --padding-top: 11px;
+      --padding-bottom: 11px;
+      --padding-start: 14px;
+      /* 12px plus the caret's own inset put the arrow hard against the text. */
+      --padding-end: 8px;
+      transition: border-color 180ms ease;
+
+      &:focus-within,
+      &.focused {
+        border-color: var(--ion-color-primary);
+      }
+
+      &::part(icon) {
+        color: var(--ion-color-primary);
+        opacity: 1;
+        margin-inline-start: 4px;
+      }
+    }
+  }
+
+  /* Rating summary reads as one block: the number leads, the stars and the
+     count sit under it, and the aspect meters close the card. */
+  .score-summary {
+    margin-bottom: 20px;
+    padding: 18px;
+    border-radius: 20px;
+    background: var(--ion-color-light);
+  }
+
+  .score {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    .big {
+      font-size: 44px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ion-color-dark);
+    }
+
+    .score-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .stars {
+      color: var(--ion-color-tertiary);
+      font-size: 17px;
+      white-space: nowrap;
+    }
+  }
+
+  .aspects {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ion-color-light-shade);
+    display: grid;
+    gap: 10px;
+  }
+
+  /* A meter beats five 11px icons: it shows the spread at a glance, which is
+     the whole point of publishing an average. */
+  .aspect-row {
+    display: grid;
+    grid-template-columns: 58px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+
+    .aspect-label {
+      color: var(--ion-color-medium-shade, #666);
+      font-weight: 600;
+    }
+
+    .bar {
+      display: block;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--ion-color-light-shade);
+      overflow: hidden;
+    }
+
+    .fill {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--ion-color-tertiary);
+      transition: width 260ms ease;
+    }
+
+    .aspect-num {
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: var(--ion-color-medium-shade, #666);
+    }
+  }
+
+  .review {
+    padding: 14px;
+    margin-bottom: 12px;
+    border-radius: 18px;
+    background: var(--ion-card-background, #fff);
+    border: 1px solid var(--ion-color-light-shade);
+
+    header.review-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      /* Name, date and edited-badge give up space first. Without the shrink
+         guard the five star icons were squeezed and wrapped onto a second
+         line, so a 5-star review rendered as "★★★★" over a stray "★". */
+      .stars {
+        color: var(--ion-color-tertiary);
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+
+      .avatar {
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: var(--ion-color-primary);
+        color: var(--ion-color-primary-contrast);
+        font-size: 15px;
+        font-weight: 800;
+      }
+
+      .who {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        flex: 1;
+
+        strong {
+          font-size: 14px;
+          overflow-wrap: anywhere;
+        }
+
+        .who-meta {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+        }
+      }
+    }
+
+    .breakdown, .tags { font-size: 12px; color: var(--ion-color-medium); margin: 10px 0 0; }
+
+    /* The spans are adjacent in the markup, so they need a separator or they
+       render as "Food 3Service 3Value 3". */
+    .breakdown {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+
+      span + span::before {
+        content: '·';
+        margin-right: 10px;
+        color: var(--ion-color-light-shade);
+      }
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: var(--ion-color-light);
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-size: 12px;
+        font-weight: 600;
+
+        ion-icon {
+          font-size: 13px;
+          color: var(--ion-color-primary);
+        }
+      }
+    }
+
+    .comment { margin: 10px 0 0; font-size: 13px; line-height: 1.5; }
+
+    .reply {
+      background: var(--ion-color-light);
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      margin-top: 12px;
+    }
+  }
+}
+
+.write {
+  margin-top: 24px;
+  h3 { margin: 0 0 16px; font-size: 16px; font-weight: 800; }
+
+  .score-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 600;
+
+    .stars.pick button {
+      background: none; border: none; font-size: 20px; color: var(--ion-color-tertiary);
+    }
+  }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+
+  /* The comment field was fill="none", so it rendered as loose text on the page
+     with no boundary at all next to the tinted review cards. Ionic draws the
+     border, the floating-label notch and the focus ring itself, so only the
+     surface colour and shape are set here. */
+  .comment-box {
+    --background: var(--ion-color-light);
+    --border-radius: 16px;
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --padding-top: 14px;
+    --padding-bottom: 14px;
+    margin: 4px 0 16px;
+  }
+
+
+  .actions {
+    display: flex; gap: 12px; margin-top: 16px;
+    // Editing adds a third button (Cancel edit / Save changes / Report). Three
+    // flex:1 siblings in ~328px squeezed each one until the labels clipped and
+    // overlapped. Wrapping with a 140px basis puts them on two rows when needed.
+    flex-wrap: wrap;
+    ion-button { flex: 1 1 140px; --border-radius: 12px; }
+  }
+}
+
+.muted { color: var(--ion-color-medium); font-size: 13px; }
+.error { color: var(--ion-color-danger); font-size: 13px; }
+.ok { color: var(--ion-color-success); font-size: 13px; }
+
+/* Visually hidden file input, triggered by the adjacent ion-button. */
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+/* Preview of the photo waiting to be uploaded with the review. */
+/* Relative label on the card, exact date in the tooltip. */
+.review-date {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ion-color-medium);
+  white-space: nowrap;
+}
+
+/* Staged uploads, one thumbnail per photo with its own remove control. */
+.staged-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.staged {
+  position: relative;
+
+  img {
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 10px;
+    background: var(--ion-color-light-shade);
+  }
+}
+
+.staged-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--ion-color-dark);
+  color: var(--ion-color-light);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Customer photos attached to a published review. Fixed 132px thumbs in a
+   wrapping flex left ~56px of dead space beside the second column, because
+   2 x 132px + gap cannot fill a fluid panel at any width. A two-column grid
+   fills it at every size instead. */
+.review-photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Customer photo attached to a published review. */
+.review-photo {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--ion-color-light-shade);
+    background: var(--ion-color-light);
+  }
+}
+
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  animation: go2m-fade-in 0.22s ease backwards;
+
+  img {
+    max-width: 92vw;
+    max-height: 80vh;
+    border-radius: 12px;
+    animation: go2m-zoom-in 0.25s ease backwards;
+  }
+
+  p {
+    color: #fff;
+    font-size: 13px;
+    margin: 0;
+  }
+}
+
+// ---- Menu / Reviews / About tabs ----
+
+.place-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  background: var(--ion-card-background, #fff);
+  border-bottom: 1px solid var(--ion-color-light-shade, #e3e5e8);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.place-tab {
+  flex: 1;
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 12px 4px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ion-color-medium-shade, #666);
+  cursor: pointer;
+
+  &.on {
+    color: var(--ion-color-primary, #3880ff);
+    border-bottom-color: var(--ion-color-primary, #3880ff);
+  }
+
+  .tab-count {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.7;
+  }
+}
+
+.tab-panel {
+  padding-top: 4px;
+}
+
+// ---- About panel ----
+//
+// These rules used to live inside the .hero-header block, back when the info card
+// was part of the hero. The tabbed layout moved it out to be a sibling of .reviews
+// and .menu-sections, so every selector compiled to `.hero-header .place-info` and
+// stopped matching: the About tab rendered unstyled, edge-to-edge, with
+// default-sized icons. It has to be a top-level block like its two siblings.
+
+.place-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  // Same geometry as .reviews, so the tab panels line up when switching.
+  padding: 24px 16px;
+  background: var(--ion-card-background, #fff);
+  margin-top: 16px;
+  // Laptop: the panel is a full-bleed white sheet, so it stretched to ~1280px
+  // and left a single ~1200px line of text. Capped to the same measure as the
+  // menu so all three tab panels line up at every width.
+  max-width: 800px;
+  margin-inline: auto;
+
+  .info-item {
+    display: flex;
+    // The label sits above the value, so the icon aligns to the top of the text
+    // block rather than the row's centre, where it reads as floating.
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ion-color-light-shade, #e3e5e8);
+    font-size: 12px;
+    color: var(--ion-color-medium);
+    line-height: 1.4;
+
+    ion-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+      font-size: 18px;
+      color: var(--ion-color-primary, #DA291C);
+      background: rgba(255, 199, 44, 0.28);
+      padding: 8px;
+      border-radius: 8px;
+    }
+
+    strong {
+      display: block;
+      margin-top: 2px;
+      color: var(--ion-color-dark);
+      font-size: 14px;
+      font-weight: 700;
+    }
+  }
+
+  // The last row has nothing below it to separate from.
+  .info-item:last-of-type {
+    border-bottom: none;
+  }
+
+  .about {
+    margin: 16px 0 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ion-color-medium-shade);
+  }
+
+  // The empty state used to sit inside the tinted card, which framed a
+  // "nothing here" message as if it were content. Give it the panel's own padding.
+  app-empty {
+    margin: 0 -16px;
+  }
+}
+
+
+// The optional aspect averages used to be styled here as a bare flex row of
+// five 11px icons. They now live under .reviews with the score card and render
+// as meter bars; keeping both rules meant the old flex/margin-left values
+// fighting the new grid ones.
+
+.optional-hint {
+  font-size: 12px;
+  color: var(--ion-color-medium-shade, #666);
+  margin: 10px 0 6px;
+}
+
+.score-row.optional {
+  opacity: 0.95;
+
+  button.picked {
+    color: #e0a800;
+  }
+}
+
+.edited-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ion-color-light, #eef0f4);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ion-color-medium-shade, #666);
+}
+
+.dish-note {
+  font-size: 13px;
+  color: var(--ion-color-medium-shade, #666);
+  margin-top: 14px;
+}

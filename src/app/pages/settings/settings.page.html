@@ -1,0 +1,300 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start">
+      <ion-button (click)="go('/tabs/account')" aria-label="Back">
+        <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+    <ion-title>Settings</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="shell">
+    <nav class="side" aria-label="Settings sections">
+      @for (s of sections; track s.id) {
+        <button type="button" [class.active]="section() === s.id" (click)="open(s.id)">
+          <ion-icon [name]="s.icon"></ion-icon>{{ s.label }}
+        </button>
+      }
+    </nav>
+
+    <main class="main">
+      @if (note()) { <p class="note">{{ note() }}</p> }
+      @if (problem()) { <p class="problem">{{ problem() }}</p> }
+
+      <!-- Account -->
+      @if (section() === 'account') {
+        <h1>Account</h1>
+        <div class="card identity">
+          <span class="avatar">{{ auth.initials() }}</span>
+          <div>
+            <h2>{{ auth.displayName() }}</h2>
+            <p>{{ auth.user()?.email }}</p>
+            <span class="badge"><ion-icon [name]="roleIcon()"></ion-icon> {{ roleLabel() }}</span>
+          </div>
+        </div>
+
+        <ion-list lines="none">
+          <ion-item>
+            <ion-label>
+              <h3>Personalization</h3>
+              <p>Cravings, budget and distance</p>
+            </ion-label>
+            <ion-button fill="clear" (click)="go('/preferences')">
+              <ion-icon slot="end" name="chevron-forward-outline"></ion-icon>
+            </ion-button>
+          </ion-item>
+          <ion-item>
+            <ion-label>
+              <h3>Notifications</h3>
+              <p>Reviews, replies and admin decisions</p>
+            </ion-label>
+            <ion-button fill="clear" (click)="go('/notifications')">
+              <ion-icon slot="end" name="chevron-forward-outline"></ion-icon>
+            </ion-button>
+          </ion-item>
+        </ion-list>
+
+        <ion-button expand="block" color="danger" fill="outline" (click)="signOut()">
+          <ion-icon slot="start" name="log-out-outline"></ion-icon>Sign out
+        </ion-button>
+      }
+
+      <!-- Appearance -->
+      @if (section() === 'appearance') {
+        <h1>Appearance</h1>
+        <p class="sub">Applies immediately and is remembered on this device.</p>
+        <ion-segment [value]="theme.mode()" (ionChange)="setTheme($any($event).detail.value)">
+          <ion-segment-button value="system">
+            <ion-label>Auto</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="light">
+            <ion-label><ion-icon name="sunny-outline"></ion-icon>Light</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="dark">
+            <ion-label><ion-icon name="moon-outline"></ion-icon>Dark</ion-label>
+          </ion-segment-button>
+        </ion-segment>
+        <p class="sub">
+          Auto follows your phone or browser setting
+          (currently {{ theme.systemDark() ? 'dark' : 'light' }}).
+        </p>
+      }
+
+      <!-- Security -->
+      @if (section() === 'security') {
+        <h1>Security</h1>
+        <h2>Change password</h2>
+        <ion-input label="Current password" labelPlacement="floating" fill="none" type="password"
+                   autocomplete="current-password"
+                   [ngModel]="currentPw()" (ngModelChange)="currentPw.set($event)">
+          <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+        </ion-input>
+        <ion-input label="New password" labelPlacement="floating" fill="none" type="password"
+                   autocomplete="new-password"
+                   [ngModel]="newPw()" (ngModelChange)="newPw.set($event)">
+          <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+        </ion-input>
+        <ion-input label="Confirm new password" labelPlacement="floating" fill="none" type="password"
+                   autocomplete="new-password"
+                   [ngModel]="confirmPw()" (ngModelChange)="confirmPw.set($event)">
+          <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+        </ion-input>
+
+        @if (newPw() && !strength.ok) {
+          <ul class="rules">
+            @for (r of strength.problems; track r) { <li>{{ r }}</li> }
+          </ul>
+        } @else if (newPw()) {
+          <p class="good">Password looks good.</p>
+        }
+
+        <ion-button expand="block" [disabled]="busy()" (click)="changePassword()">Update password</ion-button>
+        <p class="sub">You will stay signed in on this device.</p>
+
+        <h2>App PIN</h2>
+        <p class="sub">
+          An optional 4 to 6 digit PIN unlocks this device after login.
+          It is stored only as a salted hash on this device. Signing out still requires your password.
+          Status: {{ pins.enabled() ? 'On' : 'Off' }}.
+        </p>
+        <ion-input label="Current password" labelPlacement="floating" fill="none" type="password"
+                   autocomplete="current-password"
+                   [ngModel]="pinPw()" (ngModelChange)="pinPw.set($event)">
+          <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+        </ion-input>
+        <ion-input label="New app PIN" labelPlacement="floating" fill="none" type="password"
+                   inputmode="numeric" autocomplete="new-password" maxlength="6"
+                   [ngModel]="newPin()" (ngModelChange)="newPin.set($event)">
+          <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+        </ion-input>
+        <ion-input label="Confirm app PIN" labelPlacement="floating" fill="none" type="password"
+                   inputmode="numeric" autocomplete="new-password" maxlength="6"
+                   [ngModel]="confirmPin()" (ngModelChange)="confirmPin.set($event)">
+          <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+        </ion-input>
+        <ion-button expand="block" [disabled]="busy()" (click)="savePin()">
+          {{ pins.enabled() ? 'Change app PIN' : 'Turn on app PIN' }}
+        </ion-button>
+        @if (pins.enabled()) {
+          <ion-button expand="block" fill="outline" color="medium" [disabled]="busy()" (click)="disablePin()">
+            Turn off app PIN
+          </ion-button>
+        }
+      }
+
+      <!-- Privacy -->
+      @if (section() === 'privacy') {
+        <h1>Privacy &amp; data</h1>
+        <p class="sub">What Go2M stores about you on our servers.</p>
+
+        @if (usage(); as u) {
+          <div class="grid">
+            <div class="stat"><strong>{{ u['favorites'] }}</strong><span>saved places</span></div>
+            <div class="stat"><strong>{{ u['dishFavorites'] ?? 0 }}</strong><span>saved dishes</span></div>
+            <div class="stat"><strong>{{ u['history'] }}</strong><span>recently viewed</span></div>
+            <div class="stat"><strong>{{ u['searches'] }}</strong><span>searches</span></div>
+            <div class="stat"><strong>{{ u['notifications'] }}</strong><span>notifications</span></div>
+          </div>
+        }
+
+        <h2>Delete individual data</h2>
+        <ion-list lines="none">
+          <ion-item>
+            <ion-label><h3>Recently viewed</h3><p>Keeps your saved places</p></ion-label>
+            <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="clear('history')">Clear</ion-button>
+          </ion-item>
+          <ion-item>
+            <ion-label><h3>Search history</h3><p>Keeps your saved places</p></ion-label>
+            <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="clear('searches')">Clear</ion-button>
+          </ion-item>
+          <ion-item>
+            <ion-label><h3>Saved places</h3><p>Favourites and saved dishes you hearted</p></ion-label>
+            <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="clear('favorites')">Clear</ion-button>
+          </ion-item>
+        </ion-list>
+
+        <ion-button expand="block" color="danger" fill="outline" [disabled]="busy()" (click)="clear('all')">
+          <ion-icon slot="start" name="trash-outline"></ion-icon>
+          Delete all my Go2M data
+        </ion-button>
+        <p class="sub">Your account stays active. This cannot be undone.</p>
+
+        <h2>Delete my account</h2>
+        <div class="danger">
+          <p>
+            <ion-icon name="alert-circle-outline"></ion-icon>
+            This removes your account, your saved data, and — if you are a restaurant
+            owner — your listing, menu, reviews and promotions. It cannot be undone.
+          </p>
+          <ion-input label="Type DELETE to confirm" labelPlacement="floating" fill="none"
+                     [ngModel]="deleteConfirm()" (ngModelChange)="deleteConfirm.set($event)"></ion-input>
+          <ion-input label="Your password" labelPlacement="floating" fill="none" type="password"
+                     autocomplete="current-password"
+                     [ngModel]="deleteVerify()" (ngModelChange)="deleteVerify.set($event)">
+            <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+          </ion-input>
+          <ion-button expand="block" color="danger" [disabled]="busy() || deleteConfirm() !== 'DELETE'"
+                      (click)="deleteAccount()">
+            <ion-icon slot="start" name="trash-outline"></ion-icon>
+            Permanently delete my account
+          </ion-button>
+        </div>
+      }
+
+      <!-- Help -->
+      @if (section() === 'help') {
+        <h1>Help</h1>
+        <p class="sub">Answers to the questions we get most.</p>
+        <ion-accordion-group>
+          @for (f of faq; track f.q) {
+            <ion-accordion>
+              <ion-item slot="header"><ion-label class="ion-text-wrap">{{ f.q }}</ion-label></ion-item>
+              <p class="answer">{{ f.a }}</p>
+            </ion-accordion>
+          }
+        </ion-accordion-group>
+
+        <h2>Still stuck?</h2>
+        <ion-list lines="none">
+          <ion-item>
+            <ion-icon slot="start" name="mail-outline"></ion-icon>
+            <ion-label>
+              <h3>Email support</h3>
+              <p>support@go2m.app · replies within a day</p>
+            </ion-label>
+            <ion-button slot="end" fill="clear" href="mailto:support@go2m.app">Write</ion-button>
+          </ion-item>
+        </ion-list>
+      }
+
+      <!-- Legal -->
+      @if (section() === 'legal') {
+        <h1>Legal</h1>
+        <ion-accordion-group>
+          <ion-accordion>
+            <ion-item slot="header"><ion-label>Privacy policy</ion-label></ion-item>
+            <p class="answer">
+              Go2M stores your email address, display name, saved places, recently viewed
+              restaurants and search terms so the app can personalise results. We use your
+              approximate location only to sort restaurants by distance, and we do not sell or
+              share your data with advertisers. Admins can see reports you submit and the content
+              of reviews, but never your browsing history. An optional app PIN is kept only as a
+              salted hash on the device where you enable it. You can delete everything we hold from
+              Privacy &amp; data above.
+            </p>
+          </ion-accordion>
+          <ion-accordion>
+            <ion-item slot="header"><ion-label>Terms of use</ion-label></ion-item>
+            <p class="answer">
+              Listings and menu items are submitted by restaurant owners, so details and prices
+              may be out of date. Reviews must describe a real visit; fake or abusive reviews are
+              removed by moderators. Report anything wrong and an admin will review it. Go2M is a
+              student project and is not affiliated with any restaurant shown in the app.
+            </p>
+          </ion-accordion>
+          <ion-accordion>
+            <ion-item slot="header"><ion-label>Data retention and deletion</ion-label></ion-item>
+            <p class="answer">
+              Your saved places, recently viewed restaurants, searches and notifications are kept
+              while your account exists so the app can personalise results. Clearing an item in
+              Privacy &amp; data removes it immediately. Deleting your account removes your profile
+              and every data item above, plus your listing, menu, reviews and promotions if you
+              own a restaurant. Backups, if any, age out within 30 days.
+            </p>
+          </ion-accordion>
+          <ion-accordion>
+            <ion-item slot="header"><ion-label>Owner content responsibility</ion-label></ion-item>
+            <p class="answer">
+              By publishing a listing you confirm its name, address, hours, prices and photos are
+              accurate and that you own the rights to every image you upload. Admins may hide or
+              remove listings with false details, copied photos, or prohibited content. Repeat
+              violations can lead to the account being disabled.
+            </p>
+          </ion-accordion>
+          <ion-accordion>
+            <ion-item slot="header"><ion-label>Photos and storage</ion-label></ion-item>
+            <p class="answer">
+              Listing and menu photos are stored on Supabase and served through public links so
+              customers can see them on Discover. Do not upload private documents: anything you
+              attach to a listing or menu item is visible to anyone with its link.
+            </p>
+          </ion-accordion>
+          <ion-accordion>
+            <ion-item slot="header"><ion-label>About Go2M</ion-label></ion-item>
+            <p class="answer">
+              Go2M Culinary Location helps you find restaurants and street food near you using
+              what you actually want to eat, your budget and how far you are willing to walk.
+              Built with Ionic, Angular and Firebase.
+            </p>
+          </ion-accordion>
+        </ion-accordion-group>
+        <ion-note class="sub">Go2M v1.0 · Go2M Culinary Location</ion-note>
+      }
+
+      @if (busy()) { <app-loader [inline]="true" message="Working…" /> }
+    </main>
+  </div>
+</ion-content>
+

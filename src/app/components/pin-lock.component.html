@@ -1,0 +1,29 @@
+<div class="lock-backdrop" role="dialog" aria-modal="true" aria-label="Enter your app PIN">
+  <div class="lock-card">
+    <img class="logo" src="assets/logo-full.png" alt="Go2M Culinary Location" width="1254" height="1254" decoding="async" />
+    <h1>Enter your PIN</h1>
+    <p class="sub">
+      Signed in as {{ auth.displayName() }} on this device.
+      The PIN only unlocks the app; signing out still needs your password.
+    </p>
+
+    <form (ngSubmit)="unlock()">
+      <ion-input label="App PIN" labelPlacement="floating" fill="outline" type="password"
+                 inputmode="numeric" autocomplete="off" maxlength="6" name="app-pin"
+                 [ngModel]="pin()" (ngModelChange)="pin.set($event)"></ion-input>
+
+      @if (lockoutMessage()) {
+        <p class="error">{{ lockoutMessage() }}</p>
+      } @else if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
+
+      <ion-button type="submit" expand="block" [disabled]="busy() || lockoutMessage() !== ''">
+        Unlock
+      </ion-button>
+      <ion-button fill="clear" expand="block" [disabled]="busy()" (click)="usePassword()">
+        Use password instead
+      </ion-button>
+    </form>
+  </div>
+</div>

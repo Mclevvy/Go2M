@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { chunk, RESTAURANT_SUBS, reviewDeletePaths, USER_SUBS } from './account.service';
+
+describe('USER_SUBS', () => {
+  it('covers every personal collection the app writes, including the review pointers', () => {
+    expect([...USER_SUBS]).toEqual([
+      'favorites', 'dishFavorites', 'history', 'searches', 'myReviews', 'notifications',
+    ]);
+  });
+
+  it('clears myReviews, or a deleted account leaves stale rows in My Reviews', () => {
+    expect(USER_SUBS).toContain('myReviews');
+  });
+});
+
+describe('RESTAURANT_SUBS', () => {
+  it('clears both counters', () => {
+    expect(RESTAURANT_SUBS).toContain('statsDays');
+    expect(RESTAURANT_SUBS).toContain('stats/saves');
+  });
+
+  it('no longer names the removed per-dish review tree', () => {
+    expect(RESTAURANT_SUBS).not.toContain('dishReviews');
+  });
+
+  it('no longer names the nested stats path doc() could not address', () => {
+    expect([...RESTAURANT_SUBS]).not.toContain('stats/days');
+  });
+
+  it('clears the owner content and both counters', () => {
+    expect([...RESTAURANT_SUBS].sort()).toEqual(
+      ['menu', 'promotions', 'reviews', 'stats/saves', 'statsDays'],
+    );
+  });
+});
+
+describe('reviewDeletePaths', () => {
+  // The load-bearing order for a deleted customer's own review. Firestore has no
+  // cascade, so a review removed first leaves its revisions archive behind as orphans
+  // that only an admin can read, on a restaurant that anyone can read.
+  it('removes the revisions archive before the review it belongs to', () => {
+    const [revisions, review] = reviewDeletePaths('r1', 'u1');
+    expect(review).toBe('restaurants/r1/reviews/u1');
+    expect(revisions).toBe(`${review}/revisions`);
+  });
+
+  it('addresses the review under the restaurant, never under the customer', () => {
+    expect(reviewDeletePaths('r1', 'u1')[1].startsWith('restaurants/r1/')).toBe(true);
+  });
+});
+
+describe('chunk', () => {
+  it('returns nothing for an empty list', () => {
+    expect(chunk([])).toEqual([]);
+  });
+
+  it('keeps every item in order', () => {
+    const items = Array.from({ length: 1001 }, (_, i) => i);
+    const flat = chunk(items, 400).flat();
+    expect(flat).toHaveLength(1001);
+    expect(flat[0]).toBe(0);
+    expect(flat[1000]).toBe(1000);
+  });
+
+  it('never exceeds the Firestore 500-write batch limit', () => {
+    const groups = chunk(Array.from({ length: 1200 }, (_, i) => i));
+    expect(groups.map(g => g.length)).toEqual([400, 400, 400]);
+  });
+
+  it('does not add an empty trailing group', () => {
+    expect(chunk([1, 2, 3, 4], 2)).toEqual([[1, 2], [3, 4]]);
+  });
+});

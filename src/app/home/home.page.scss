@@ -1,27 +1,718 @@
-#container {
+/* Home / Discover styles */
+
+.home-header {
+  --background: var(--ion-color-light);
+}
+
+.header-brand {
+  --background: transparent;
+  padding: 10px 16px 0;
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.2));
+  }
+
+  .brand-name {
+    font-size: 22px;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.5px;
+    color: var(--ion-color-dark);
+    line-height: 1;
+
+    .two {
+      color: var(--ion-color-warning, #FFC72C);
+    }
+  }
+
+  .bell {
+    position: relative;
+    --color: var(--ion-color-dark);
+  }
+
+  .bell-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--ion-color-danger);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .avatar-btn {
+    --padding-start: 4px;
+    --padding-end: 4px;
+
+    .avatar-initial,
+    .avatar-photo {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+    }
+
+    .avatar-initial {
+      background: var(--ion-color-primary);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .avatar-photo {
+      object-fit: cover;
+      display: block;
+    }
+  }
+}
+
+.search-toolbar {
+  --background: transparent;
+  padding: 8px 16px;
+}
+
+.search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .main-search {
+    flex: 1;
+    padding: 0;
+    --background: var(--ion-card-background, #fff);
+    --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    --border-radius: 12px;
+    --color: var(--ion-text-color, #000);
+  }
+
+  .filter-btn {
+    position: relative;
+    margin: 0;
+    --border-radius: 12px;
+    width: 44px;
+    height: 44px;
+    --box-shadow: 0 4px 12px rgba(218, 41, 28, 0.3);
+
+    .filter-dot {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--ion-color-primary);
+    }
+  }
+}
+
+.promo-section {
+  padding: 16px 16px 0;
+  // Matches the 720px list cap so every Discover section shares one column.
+}
+
+// Promo and Popular headers share one row treatment; the map header below
+// keeps its own wrap/gap override.
+.promo-section .section-header,
+.popular-section .section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+}
+
+.promo-carousel {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.promo-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+  background: var(--ion-color-dark);
+  border-radius: 16px;
+  padding: 16px;
+  cursor: pointer;
+
+  .promo-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: rgba(255, 199, 44, 0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    ion-icon {
+      font-size: 26px;
+      color: var(--ion-color-tertiary);
+    }
+  }
+
+  .promo-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    strong {
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    span {
+      font-size: 11px;
+      color: var(--ion-color-medium-tint);
+    }
+  }
+}
+
+// One column cap shared by every Discover section; paddings stay per-section.
+.promo-section,
+.categories-section,
+.map-section,
+.popular-section {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.categories-section {
+  padding: 0 16px;
+}
+
+.category-carousel {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 8px 0;
+}
+
+.category-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-width: 64px;
+
+  .category-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--ion-card-background, #fff);
+    border: 1px solid var(--ion-color-light-shade, #f1ece5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+    transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+
+    ion-icon {
+      font-size: 28px;
+      color: #DA291C;
+    }
+  }
+
+  .category-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ion-color-medium-shade, #5c564d);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  &.active {
+    .category-icon {
+      background: #DA291C;
+      border-color: #DA291C;
+      transform: scale(1.07);
+      box-shadow:
+        0 6px 14px rgba(218, 41, 28, 0.45),
+        0 0 0 3px rgba(255, 199, 44, 0.6);
+
+      ion-icon {
+        color: #fff;
+      }
+    }
+    .category-label {
+      color: #DA291C;
+      font-weight: 800;
+    }
+  }
+}
+
+.filter-sheet {
+  --border-radius: 24px 24px 0 0;
+
+  .sheet-content {
+    --background: var(--ion-color-light, #f7f7f7);
+  }
+
+  .sheet-label {
+    margin: 20px 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--ion-color-dark);
+
+    &:first-of-type {
+      margin-top: 4px;
+    }
+  }
+
+  ion-segment {
+    --background: var(--ion-card-background, #fff);
+  }
+
+  .sheet-select {
+    width: 100%;
+    background: var(--ion-card-background, #fff);
+    border-radius: 12px;
+    padding: 4px 12px;
+    font-weight: 600;
+  }
+
+  .sheet-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 20px;
+    background: var(--ion-card-background, #fff);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .sheet-apply {
+    margin: 24px 0 12px;
+    font-weight: 800;
+    --border-radius: 14px;
+    min-height: 50px;
+  }
+}
+
+.map-section {
+  padding: 0 16px;
+  // Laptop: the list below is capped at 720px but this section ran full-bleed,
+  // so the map stretched to ~1248px beside narrow cards and the two disagreed
+  // about where the page column starts. Same cap, same gutters.
+}
+
+.map-section .section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 4px 0 12px;
+  gap: 12px;
+  // At 360px the "Nearby on map · N places" title and the 150px segment left
+  // the title ~170px. min-width:0 lets it wrap instead of being crushed.
+  flex-wrap: wrap;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    min-width: 0;
+  }
+
+  .count {
+    font-size: 12px;
+    color: var(--ion-color-medium);
+    font-weight: 600;
+  }
+}
+
+.view-toggle {
+  min-width: 150px;
+}
+
+.map-container {
+  height: 38vh;
+  min-height: 260px;
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  background: var(--ion-color-light-shade);
+  /* Outline sits outside layout (no size shift) and follows the radius. */
+  outline: 2px solid #e5ded4;
+  outline-offset: -2px;
+
+  #map {
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    background: #e8e8e8;
+  }
+
+  .recenter {
+    position: absolute;
+    bottom: 12px;
+    right: 12px;
+    z-index: 1000;
+    margin: 0;
+  }
+
+  .layers-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1000;
+    margin: 0;
+  }
+}
+
+.popular-section {
+  padding: 16px;
+
+  .section-header {
+    .see-all {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 700;
+      --padding-end: 0;
+    }
+  }
+
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 18px 0 12px;
+    font-size: 15px;
+    font-weight: 700;
+
+    &:first-of-type {
+      margin-top: 0;
+    }
+
+    ion-icon {
+      color: var(--ion-color-primary);
+    }
+  }
+}
+
+.restaurant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Airbnb single shadow tier: hairline ring + soft lift, depth from photography. */
+.restaurant-card,
+.restaurant-card .card-image .badge,
+.restaurant-card .card-image .fav-btn {
+  box-shadow:
+    rgba(0, 0, 0, 0.02) 0 0 0 1px,
+    rgba(0, 0, 0, 0.04) 0 2px 6px 0,
+    rgba(0, 0, 0, 0.1) 0 4px 8px 0;
+}
+
+.restaurant-card {
+  background: var(--ion-card-background, #fff);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+
+  .card-image {
+    position: relative;
+    height: 160px;
+    width: 100%;
+    background: #f0f0f0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .logo-cover-wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+
+      img {
+        width: 112px;
+        height: 112px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 3px solid var(--ion-color-light-shade);
+      }
+    }
+
+    .initial-cover-wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--ion-color-primary);
+
+      span {
+        font-size: 56px;
+        font-weight: 800;
+        color: #fff;
+      }
+    }
+
+    .badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: #fff;
+      color: var(--ion-color-dark);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    /* Airbnb wishlist heart: white circle, brand-red when saved. */
+    .fav-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 50%;
+      background: #fff;
+      color: var(--ion-color-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      ion-icon {
+        font-size: 19px;
+      }
+
+      &.active {
+        color: var(--ion-color-primary);
+
+        ion-icon {
+          animation: go2m-pop-in 0.3s cubic-bezier(0.2, 0.7, 0.3, 1.2) backwards;
+        }
+      }
+    }
+
+    .open-badge {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+
+      &.open {
+        background: rgba(45, 211, 111, 0.95);
+      }
+    }
+
+    .dist-badge {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.95);
+      color: var(--ion-color-dark);
+    }
+  }
+
+  .card-info {
+    padding: 16px;
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 4px;
+
+      h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      /* Airbnb star-rating pattern: ink number, brand-yellow star. */
+      .rating-badge {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--ion-color-dark);
+        font-weight: 600;
+        font-size: 14px;
+        white-space: nowrap;
+
+        ion-icon {
+          font-size: 14px;
+          color: var(--ion-color-tertiary);
+        }
+      }
+    }
+
+    .meta {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: var(--ion-color-medium);
+    }
+
+    .bottom-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 12px;
+      border-top: 1px dashed var(--ion-color-light-shade);
+      // Phone: a long restaurant name and the "Open now" chip collided in the
+      // ~296px card interior. Wrapping drops the chip to a second line.
+      flex-wrap: wrap;
+      gap: 4px 10px;
+
+      .info-main {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ion-color-dark);
+        min-width: 0;
+        ion-icon {
+          color: var(--ion-color-primary);
+          flex-shrink: 0;
+        }
+      }
+
+      .info-sub {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ion-color-success);
+        white-space: nowrap;
+      }
+  }
+}
+}
+
+.empty {
   text-align: center;
-
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  color: var(--ion-color-medium);
+  padding: 24px 12px;
+  line-height: 1.6;
 }
 
-#container strong {
-  font-size: 20px;
-  line-height: 26px;
+.loading-cap {
+  text-align: center;
+  color: var(--ion-color-medium);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 4px 0 12px;
 }
 
-#container p {
-  font-size: 16px;
-  line-height: 22px;
+.skeleton-card {
+  background: var(--ion-card-background, #fff);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 
-  color: #8c8c8c;
+  .skeleton-media {
+    height: 160px;
+    border-radius: 0;
+  }
 
-  margin: 0;
+  .skeleton-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .skeleton-line {
+    height: 14px;
+  }
+
+  .skeleton-line.short {
+    width: 55%;
+  }
 }
 
-#container a {
-  text-decoration: none;
+.hidden {
+  display: none !important;
+}
+
+/* ---------- Responsive ---------- */
+/*
+ * .restaurant-list is a single full-width column, so on a tablet every card
+ * stretched to the viewport under a 160px image. Above the phone breakpoint the
+ * list becomes a capped two-column grid: each card gets a readable measure, and
+ * rows line up because the card fills its grid cell.
+ */
+@media (min-width: 768px) {
+  .restaurant-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    max-width: 720px;
+    margin: 0 auto;
+
+    /* The @for wraps each card in an .anim-fade-up div, and that wrapper is the
+       grid item. Without this the card only fills the width, not the row. */
+    > .anim-fade-up {
+      display: flex;
+    }
+
+    .restaurant-card {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      width: 100%;
+    }
+
+    .card-info {
+      flex: 1;
+    }
+
+    .skeleton-card {
+      height: 100%;
+    }
+  }
 }

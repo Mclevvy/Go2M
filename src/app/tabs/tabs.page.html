@@ -1,0 +1,25 @@
+<ion-tabs>
+  <ion-tab-bar slot="bottom">
+    <ion-tab-button tab="discover" href="/tabs/discover">
+      <ion-icon name="home"></ion-icon>
+      <ion-label>Home</ion-label>
+    </ion-tab-button>
+
+    <ion-tab-button tab="saved" href="/tabs/saved">
+      <ion-icon name="heart-outline"></ion-icon>
+      <ion-label>Saved</ion-label>
+    </ion-tab-button>
+
+    @if (isRestaurant()) {
+      <ion-tab-button tab="manage" href="/tabs/manage">
+        <ion-icon name="storefront-outline"></ion-icon>
+        <ion-label>Manage</ion-label>
+      </ion-tab-button>
+    }
+
+    <ion-tab-button tab="account" href="/tabs/account">
+      <ion-icon name="person-circle-outline"></ion-icon>
+      <ion-label>Account</ion-label>
+    </ion-tab-button>
+  </ion-tab-bar>
+</ion-tabs>

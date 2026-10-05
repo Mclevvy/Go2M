@@ -1,0 +1,427 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/discover"></ion-back-button></ion-buttons>
+    <ion-title>{{ place()?.name || 'Restaurant' }}</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="share()" aria-label="Share">
+        <ion-icon slot="icon-only" name="share-outline"></ion-icon>
+      </ion-button>
+      <ion-button (click)="toggleFavorite()" [attr.aria-label]="isFavorite() ? 'Remove from favorites' : 'Save to favorites'">
+        <ion-icon slot="icon-only" [name]="isFavorite() ? 'heart' : 'heart-outline'"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="app-bg">
+  @if (loading()) {
+    <app-loader message="Loading restaurant…" />
+  } @else if (place(); as p) {
+    <div class="hero-header">
+      @if (p.coverPhoto) {
+        <button type="button" class="photo-btn cover-btn" (click)="expandedPhoto.set(p.coverPhoto)"
+                [attr.aria-label]="'Expand cover photo of ' + p.name">
+          <img class="cover" [src]="p.coverPhoto" [alt]="p.name" loading="lazy" />
+        </button>
+      } @else {
+        <div class="cover placeholder-cover">
+          @if (p.logo) {
+            <img class="cover-logo" [src]="p.logo" [alt]="p.name" loading="lazy" />
+          } @else {
+            <span class="initial-large">{{ initialOf(p.name) }}</span>
+          }
+        </div>
+      }
+
+      <div class="vendor-profile anim-fade-up">
+        <div class="identity-row">
+          @if (p.logo) {
+            <button type="button" class="photo-btn logo-btn" (click)="expandedPhoto.set(p.logo)">
+              <img class="logo" [src]="p.logo" loading="lazy" />
+            </button>
+          } @else {
+            <div class="logo-initial"><span aria-hidden="true">{{ initialOf(p.name) }}</span></div>
+          }
+          <div class="identity-text">
+            <h1 class="vendor-name">
+              {{ p.name }}
+              @if (p.verified) { <ion-icon name="checkmark-circle" color="primary"></ion-icon> }
+            </h1>
+            <p class="vendor-meta">{{ p.tags.join(' • ') || p.category }}</p>
+          </div>
+        </div>
+
+        <div class="vendor-stats">
+          <div class="stat">
+            <span class="stat-value rating-val"><ion-icon name="star"></ion-icon> {{ displayRating() ? displayRating().toFixed(1) : 'New' }}</span>
+            <span class="stat-label">{{ displayRatingCount() ? displayRatingCount() + ' reviews' : 'Rating' }}</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value">{{ formatDistance(p.distanceM) }}</span>
+            <span class="stat-label">Distance</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" [class.open]="p.openNow" [class.closed]="!p.openNow">{{ p.openNow ? 'Open' : 'Closed' }}</span>
+            <span class="stat-label">Status</span>
+          </div>
+        </div>
+
+        <div class="vendor-actions">
+          <ion-button class="directions-btn" expand="block" shape="round" color="primary" (click)="directions()">
+            <ion-icon slot="start" name="navigate-outline"></ion-icon>
+            Get Directions
+          </ion-button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="place-tabs" aria-label="Restaurant sections">
+      <button type="button" class="place-tab" [class.on]="tab() === 'menu'"
+              [attr.aria-current]="tab() === 'menu' ? 'page' : null"
+              (click)="setTab('menu')">Menu</button>
+      <button type="button" class="place-tab" [class.on]="tab() === 'reviews'"
+              [attr.aria-current]="tab() === 'reviews' ? 'page' : null"
+              (click)="setTab('reviews')">
+        Reviews <span class="tab-count">{{ displayRatingCount() }}</span>
+      </button>
+      <button type="button" class="place-tab" [class.on]="tab() === 'about'"
+              [attr.aria-current]="tab() === 'about' ? 'page' : null"
+              (click)="setTab('about')">About</button>
+    </nav>
+
+    @if (tab() === 'menu') {
+      @if (groups().length === 0) {
+        <app-empty message="No menu yet." detail="This restaurant hasn't added a menu yet." />
+      }
+
+      <div class="menu-sections">
+        @for (g of groups(); track g.name) {
+          <div class="section-title">
+            <h2>{{ g.name }}</h2>
+          </div>
+          <div class="menu-grid">
+            @for (item of g.items; track item.id; let i = $index) {
+              <div class="menu-card anim-fade-up pressable" role="button" tabindex="0"
+                   [style.animation-delay.ms]="(i % 6) * 60" (click)="toggleDish(item)"
+                   (keydown.enter)="toggleDish(item)"
+                   (keydown.space)="$event.preventDefault(); toggleDish(item)"
+                   [attr.aria-label]="item.name + ', show dish details'">
+                <div class="dish-img-wrap">
+                  @if (item.photo) {
+                    <button type="button" class="photo-btn" (click)="expandedPhoto.set(item.photo); $event.stopPropagation()">
+                      <img class="dish-photo" [src]="item.photo" [alt]="item.name" loading="lazy" />
+                    </button>
+                  } @else {
+                    <div class="placeholder-dish"><ion-icon name="restaurant-outline"></ion-icon></div>
+                  }
+                  <span class="avail-badge" [class.off]="item.available === false">
+                    {{ item.available === false ? 'Unavailable' : 'Available' }}
+                  </span>
+                </div>
+                <div class="dish-info">
+                  <h3>{{ item.name }}</h3>
+                  <div class="dish-meta">
+                    <span class="price">₱{{ item.price }}</span>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (tab() === 'about') {
+      <section class="place-info tab-panel">
+        @if (hoursLabel()) {
+          <div class="info-item">
+            <ion-icon name="time-outline"></ion-icon>
+            <div>Opening hours<br /><strong>{{ hoursLabel() }}</strong></div>
+          </div>
+        }
+        @if (p.address) {
+          <div class="info-item">
+            <ion-icon name="location-outline"></ion-icon>
+            <div>Address<br /><strong>{{ p.address }}</strong></div>
+          </div>
+        }
+        @if (p.contact) {
+          <div class="info-item">
+            <ion-icon name="call-outline"></ion-icon>
+            <div>Contact<br /><strong>{{ p.contact }}</strong></div>
+          </div>
+        }
+        @if (p.description) {
+          <p class="about">{{ p.description }}</p>
+        } @else {
+          <app-empty message="Nothing here yet." detail="This restaurant hasn't added a description." />
+        }
+      </section>
+    }
+
+    @if (tab() === 'reviews') {
+    <section class="reviews tab-panel">
+      <div class="reviews-head">
+        <h2>Community reviews</h2>
+        <ion-select aria-label="Sort reviews" interface="popover" class="review-sort"
+                    [value]="reviewSort()" (ionChange)="reviewSort.set($any($event).detail.value)">
+          <ion-select-option value="newest">Newest</ion-select-option>
+          <ion-select-option value="highest">Highest rated</ion-select-option>
+          <ion-select-option value="lowest">Lowest rated</ion-select-option>
+        </ion-select>
+      </div>
+      @if (reviewsLoadErr()) {
+        <p class="error">{{ reviewsLoadErr() }}</p>
+      } @else if (reviews().length === 0) {
+        <app-empty message="No reviews yet." detail="Be the first to share your experience." />
+      }
+
+      @if (!reviewsLoadErr() && reviews().length > 0 && displayRating() > 0) {
+        <div class="score-summary">
+          <div class="score">
+            <span class="big">{{ displayRating().toFixed(1) }}</span>
+            <span class="score-meta">
+              <span class="stars">
+                @for (s of [1, 2, 3, 4, 5]; track s) {
+                  <ion-icon [name]="s <= displayStars() ? 'star' : 'star-outline'"></ion-icon>
+                }
+              </span>
+              <span class="muted">{{ displayRatingCount() }} review{{ displayRatingCount() === 1 ? '' : 's' }}</span>
+            </span>
+          </div>
+
+          @if (aspectRows().length) {
+            <div class="aspects">
+              @for (row of aspectRows(); track row.key) {
+                <div class="aspect-row">
+                  <span class="aspect-label">{{ row.label }}</span>
+                  <span class="bar" role="img"
+                        [attr.aria-label]="row.label + ' ' + row.average.toFixed(1) + ' out of 5 from ' + row.count + ' reviews'">
+                    <span class="fill" [style.width.%]="row.average / 5 * 100"></span>
+                  </span>
+                  <span class="aspect-num">{{ row.average.toFixed(1) }}</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @for (r of sortedReviews(); track r.id) {
+        <article class="review">
+          <header class="review-head">
+            <span class="avatar" aria-hidden="true">{{ initialOf(r.authorName) }}</span>
+            <span class="who">
+              <strong>{{ r.authorName }}</strong>
+              <span class="who-meta">
+                @if (r.createdAt) {
+                  <time class="review-date" [attr.datetime]="isoDate(r.createdAt)"
+                        [title]="fullDate(r.createdAt)">{{ timeAgo(r.createdAt) }}</time>
+                }
+                @if (isEdited(r)) {
+                  <span class="edited-badge">{{ editedLabel(r) }}</span>
+                }
+              </span>
+            </span>
+            <span class="stars small">
+              @for (s of [1, 2, 3, 4, 5]; track s) {
+                <ion-icon [name]="s <= r.rating ? 'star' : 'star-outline'"></ion-icon>
+              }
+            </span>
+          </header>
+          @if (r.food || r.serviceRating || r.valueRating) {
+            <p class="breakdown">
+              @if (r.food) { <span>Food {{ r.food }}</span> }
+              @if (r.serviceRating) { <span>Service {{ r.serviceRating }}</span> }
+              @if (r.valueRating) { <span>Value {{ r.valueRating }}</span> }
+            </p>
+          }
+          @if (r.tags.length) {
+            <p class="tags">
+              @for (t of r.tags; track t) {
+                <span class="tag"><ion-icon [name]="tagIcon(t)"></ion-icon> {{ t }}</span>
+              }
+            </p>
+          }
+@if (r.comment) { <p class="comment">{{ r.comment }}</p> }
+          @if (photosOf(r).length) {
+            <div class="review-photos">
+              @for (photo of photosOf(r); track photo) {
+                <button type="button" class="review-photo" (click)="expandedPhoto.set(photo)">
+                  <img [src]="photo" alt="Photo from {{ r.authorName }}" loading="lazy" />
+                </button>
+              }
+            </div>
+          }
+          @if (r.reply) {
+            <p class="reply"><strong>{{ p.name }} replied:</strong> {{ r.reply }}</p>
+          }
+        </article>
+      }
+
+      @if (isOwnListing()) {
+        <p class="muted">This is your restaurant, so customer reviews are read-only here. Reply from Manage.</p>
+      } @else {
+      <div class="write">
+        <h3>{{ editingReviewId() ? 'Edit your review' : 'Write a review' }}</h3>
+
+        @for (row of scoreRows; track row.key) {
+          <div class="score-row">
+            <span>{{ row.label }}</span>
+            <span class="stars pick">
+              @for (s of [1, 2, 3, 4, 5]; track s) {
+                <button type="button" (click)="setScore(row.key, s)"
+                        [attr.aria-label]="row.label + ' ' + s + ' stars'">
+                  <ion-icon [name]="s <= scoreOf(row.key) ? 'star' : 'star-outline'"></ion-icon>
+                </button>
+              }
+            </span>
+          </div>
+        }
+
+        <p class="optional-hint">Optional: rate the aspects you have an opinion about. Tap again to clear.</p>
+        @for (row of aspectInputs; track row.key) {
+          <div class="score-row optional">
+            <span>{{ row.label }}</span>
+            <span class="stars pick">
+              @for (s of [1, 2, 3, 4, 5]; track s) {
+                <button type="button" (click)="setAspect(row.key, s)"
+                        [attr.aria-label]="row.label + ' ' + s + ' stars'"
+                        [class.picked]="aspectValue(row.key) >= 1">
+                  <ion-icon [name]="s <= aspectValue(row.key) ? 'star' : 'star-outline'"></ion-icon>
+                </button>
+              }
+            </span>
+          </div>
+        }
+
+        <div class="chips">
+          @for (t of reviewTags; track t) {
+            <ion-chip [outline]="!draft().tags.includes(t)" [color]="draft().tags.includes(t) ? 'primary' : 'medium'"
+                      (click)="toggleTag(t)">
+              <ion-icon [name]="tagIcon(t)"></ion-icon>
+              <ion-label>{{ t }}</ion-label>
+            </ion-chip>
+          }
+        </div>
+
+        <ion-textarea class="comment-box" label="Your comments" labelPlacement="floating"
+                      fill="outline" shape="round" [autoGrow]="true"
+                      [ngModel]="draft().comment" (ngModelChange)="draft.update(d => ({ ...d, comment: $event }))">
+        </ion-textarea>
+
+        <input #reviewPhoto type="file" class="file-input" accept="image/jpeg,image/png,image/webp"
+               multiple aria-label="Attach photos to your review" (change)="stageReviewPhoto($event)" />
+        @if (reviewPhotoPreviews().length) {
+          <div class="staged-grid">
+            @for (preview of reviewPhotoPreviews(); track $index) {
+              <div class="staged">
+                <img [src]="preview" alt="Photo you attached" />
+                <button type="button" class="staged-remove" aria-label="Remove this photo"
+                        (click)="removeReviewPhoto($index)">
+                  <ion-icon name="close"></ion-icon>
+                </button>
+              </div>
+            }
+          </div>
+          <ion-button size="small" fill="clear" color="medium" (click)="reviewPhoto.click()">
+            <ion-icon slot="start" name="add"></ion-icon>
+            Add more ({{ reviewPhotoPreviews().length }}/{{ maxReviewPhotos }})
+          </ion-button>
+        } @else {
+          <ion-button fill="outline" expand="block" (click)="reviewPhoto.click()">
+            <ion-icon slot="start" name="image-outline"></ion-icon>
+            Add photos
+          </ion-button>
+        }
+
+        @if (reviewErr()) { <p class="error">{{ reviewErr() }}</p> }
+        @if (reviewMsg()) { <p class="ok">{{ reviewMsg() }}</p> }
+
+        <div class="actions">
+          @if (editingReviewId()) {
+            <ion-button expand="block" fill="clear" color="medium"
+                        (click)="cancelEdit()">
+              Cancel edit
+            </ion-button>
+          }
+          <ion-button expand="block" color="primary" [disabled]="posting()" (click)="submitReview()">
+            {{ editingReviewId() ? 'Save changes' : 'Post review' }}
+          </ion-button>
+          <ion-button fill="clear" color="medium" (click)="openReport()">
+            <ion-icon slot="start" name="flag-outline"></ion-icon>
+            Report listing
+          </ion-button>
+        </div>
+      </div>
+      }
+    </section>
+    }
+
+    <ion-alert
+      [isOpen]="editPromptOpen()"
+      header="You already reviewed this"
+      message="Posting again would replace the review you wrote. Open it for editing instead?"
+      [buttons]="editButtons"
+      (didDismiss)="onEditPromptDismissed()">
+    </ion-alert>
+
+    <ion-alert
+      [isOpen]="reportOpen()"
+      header="Report this listing"
+      message="What is wrong with this listing?"
+      [inputs]="reportInputs"
+      [buttons]="reportButtons"
+      (didDismiss)="reportOpen.set(false)">
+    </ion-alert>
+
+    @if (selectedDish(); as dish) {
+    <div class="dish-detail-overlay" (click)="closeDish()">
+      <div class="dish-detail-content" (click)="$event.stopPropagation()">
+        <ion-button fill="clear" color="dark" class="close-btn" (click)="closeDish()" aria-label="Close dish details">
+          <ion-icon slot="icon-only" name="close-outline"></ion-icon>
+        </ion-button>
+        <div class="detail-header">
+          <h3>{{ dish.name }}</h3>
+          <p>{{ dish.description }}</p>
+        </div>
+
+        <div class="detail-meta">
+          <span class="price">₱{{ dish.price }}</span>
+          <span class="category">{{ dish.category }}</span>
+          <span class="avail" [class.off]="dish.available === false">
+            <span class="dot" aria-hidden="true"></span>
+            {{ dish.available === false ? 'Unavailable' : 'Available' }}
+          </span>
+        </div>
+        @if (dish.addons?.length) {
+          <p class="detail-sub">Add-ons: {{ dish.addons.join(', ') }}</p>
+        }
+        @if (dish.allergens?.length) {
+          <p class="detail-sub warn">Allergens: {{ dish.allergens.join(', ') }}</p>
+        }
+
+        <div class="dish-actions row">
+          <ion-button expand="block" class="grow" [fill]="isDishFavorite(dish) ? 'solid' : 'outline'"
+                      (click)="toggleDishFavorite(dish)">
+            <ion-icon slot="start" [name]="isDishFavorite(dish) ? 'heart' : 'heart-outline'"></ion-icon>
+            {{ isDishFavorite(dish) ? 'Saved' : 'Save' }}
+          </ion-button>
+        </div>
+        <p class="dish-note">Dish reviews were replaced by one review of your whole visit.</p>
+      </div>
+    </div>
+    }
+
+    @if (expandedPhoto(); as photo) {
+      <div class="photo-viewer" (click)="expandedPhoto.set(null)" role="dialog" aria-label="Expanded photo">
+        <img [src]="photo" alt="Expanded photo" />
+        <p>Tap anywhere to close</p>
+      </div>
+    }
+  } @else {
+    <p class="ion-padding">This restaurant could not be found.</p>
+  }
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+</ion-content>

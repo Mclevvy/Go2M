@@ -1,0 +1,72 @@
+<ion-header class="brand-bar">
+  <ion-toolbar>
+    <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/account"></ion-back-button></ion-buttons>
+    <ion-title>Personalization</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="wrap">
+    <p class="hint">
+      <ion-icon name="sparkles-outline"></ion-icon>
+      Go2M uses these to shape Recommended for you on your Discover page.
+    </p>
+
+    <section class="panel">
+      <h3>Favorite food categories</h3>
+      <div class="chips">
+        @for (c of cravings; track c) {
+          <ion-chip [outline]="!hasCraving(c)" [color]="hasCraving(c) ? 'primary' : 'medium'" (click)="toggleCraving(c)">
+            <ion-icon [name]="cravingIcon[c]"></ion-icon>
+            <ion-label>{{ c }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>My usual budget</h3>
+      <ion-segment scrollable [value]="'' + form().maxPrice" (ionChange)="patch({ maxPrice: +$any($event).detail.value })">
+        <ion-segment-button value="0"><ion-label>Any</ion-label></ion-segment-button>
+        <ion-segment-button value="1"><ion-label>₱</ion-label></ion-segment-button>
+        <ion-segment-button value="2"><ion-label>₱₱</ion-label></ion-segment-button>
+        <ion-segment-button value="3"><ion-label>₱₱₱</ion-label></ion-segment-button>
+      </ion-segment>
+    </section>
+
+    <section class="panel">
+      <h3>Show restaurants within</h3>
+      <ion-segment scrollable [value]="'' + form().maxDistance" (ionChange)="patch({ maxDistance: +$any($event).detail.value })">
+        <ion-segment-button value="0"><ion-label>Any</ion-label></ion-segment-button>
+        <ion-segment-button value="500"><ion-label>500m</ion-label></ion-segment-button>
+        <ion-segment-button value="1000"><ion-label>1km</ion-label></ion-segment-button>
+        <ion-segment-button value="3000"><ion-label>3km</ion-label></ion-segment-button>
+        <ion-segment-button value="5000"><ion-label>5km</ion-label></ion-segment-button>
+      </ion-segment>
+    </section>
+
+    <section class="panel row">
+      <div>
+        <h3>Only show open now</h3>
+        <p class="muted">Hide places that are currently closed.</p>
+      </div>
+      <ion-toggle [checked]="form().openOnly" (ionChange)="patch({ openOnly: $any($event).detail.checked })"></ion-toggle>
+    </section>
+
+    @if (userData.error()) {
+      <p class="error">{{ userData.error() }}</p>
+    }
+
+    <div class="actions">
+      <ion-button expand="block" fill="clear" color="medium" (click)="reset()">Reset</ion-button>
+      <ion-button expand="block" color="primary" (click)="save()">
+        @if (saved()) {
+          <ion-icon slot="start" name="checkmark-circle"></ion-icon>
+          Saved
+        } @else {
+          Save preferences
+        }
+      </ion-button>
+    </div>
+  </div>
+</ion-content>

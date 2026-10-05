@@ -1,0 +1,113 @@
+/* Branded loading indicator: bouncing logo with ripple rings + shimmer bar. */
+
+@keyframes go2m-logo-bounce {
+  0%,
+  100% {
+    transform: scale(1) rotate(-3deg);
+    filter: drop-shadow(0 4px 10px rgba(218, 41, 28, 0.3));
+  }
+  50% {
+    transform: scale(1.14) rotate(3deg);
+    filter: drop-shadow(0 10px 22px rgba(218, 41, 28, 0.5));
+  }
+}
+
+@keyframes go2m-logo-ring {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.loader-logo-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 3px solid rgba(218, 41, 28, 0.55);
+    animation: go2m-logo-ring 1.6s ease-out infinite;
+  }
+
+  &::after {
+    border-color: rgba(255, 199, 44, 0.7);
+    animation-delay: 0.8s;
+  }
+
+  &.small {
+    width: 52px;
+    height: 52px;
+
+    &::before,
+    &::after {
+      border-width: 2px;
+    }
+  }
+}
+
+.loader-logo {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+  animation: go2m-logo-bounce 1.2s ease-in-out infinite;
+}
+
+.loader-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 48px 24px;
+  text-align: center;
+
+  .loader-bar {
+    width: 140px;
+    height: 10px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ion-color-medium);
+  }
+}
+
+.loader-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+
+  span {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ion-color-medium);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-logo,
+  .loader-logo-wrap::before,
+  .loader-logo-wrap::after {
+    animation: none;
+  }
+
+  .loader-logo-wrap::before,
+  .loader-logo-wrap::after {
+    opacity: 0;
+  }
+}

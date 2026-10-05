@@ -1,0 +1,185 @@
+.brand-bar {
+  --background: var(--ion-background-color);
+  border-bottom: 3px solid var(--ion-color-secondary);
+}
+
+.wrap {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.panel {
+  background: var(--ion-card-background, #fff);
+  margin: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(43, 33, 24, 0.08);
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 1.15rem;
+    font-weight: 800;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--ion-color-primary);
+  }
+
+  p {
+    margin: 2px 0;
+    color: var(--ion-color-medium);
+  }
+
+  ion-button {
+    margin-top: 14px;
+    --border-radius: 12px;
+    font-weight: 700;
+  }
+}
+
+.center {
+  text-align: center;
+
+  .logo {
+    width: 148px;
+    height: auto;
+    max-width: 60%;
+    margin: 4px auto 14px;
+    display: block;
+  }
+
+  p {
+    margin-bottom: 4px;
+  }
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  .avatar-btn {
+    position: relative;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    line-height: 0;
+
+    &:disabled {
+      cursor: wait;
+      opacity: 0.7;
+    }
+  }
+
+  .avatar-photo {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .camera-badge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--ion-color-primary);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+
+    ion-icon {
+      font-size: 13px;
+    }
+  }
+
+  .file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+  }
+
+  .avatar {
+    width: 58px;
+    height: 58px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(140deg, var(--ion-color-primary), var(--ion-color-tertiary));
+    color: #fff;
+    font-size: 1.4rem;
+    font-weight: 800;
+  }
+
+  .who {
+    min-width: 0;
+
+    p {
+      margin: 0 0 6px;
+      font-size: 0.85rem;
+    }
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(218, 41, 28, 0.1);
+  color: var(--ion-color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+
+  &.restaurant {
+    background: rgba(255, 199, 44, 0.25);
+    color: #7a5c00;
+  }
+
+  &.admin {
+    background: rgba(56, 128, 255, 0.14);
+    color: #1f4fa8;
+  }
+}
+
+.row {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+}
+
+.muted {
+  font-size: 0.85rem;
+}
+
+.error {
+  color: var(--ion-color-primary);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 575px) {
+  .panel {
+    margin: 10px;
+    padding: 14px;
+  }
+
+  .identity .avatar {
+    width: 50px;
+    height: 50px;
+    font-size: 1.2rem;
+  }
+}

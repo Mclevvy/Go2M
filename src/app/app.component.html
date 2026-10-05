@@ -1,3 +1,16 @@
 <ion-app>
-  <ion-router-outlet></ion-router-outlet>
+  <div class="app-shell" [class.is-locked]="pins.locked()" [attr.aria-hidden]="pins.locked()">
+    <ion-router-outlet></ion-router-outlet>
+  </div>
+  @if (pins.locked()) {
+    <app-pin-lock></app-pin-lock>
+  }
+  @if (booting()) {
+    <div class="boot-overlay anim-fade-in" role="status" aria-label="Launching Go2M">
+      <span class="boot-badge">
+        <img src="assets/logo-mark.png" alt="Go2M" />
+      </span>
+      <p>Go<span class="two">2</span>M</p>
+    </div>
+  }
 </ion-app>

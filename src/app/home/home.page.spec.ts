@@ -1,18 +1,118 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { HomePage } from './home.page';
+import { AuthService } from '../services/auth.service';
+import { LocationService } from '../services/location.service';
+import { RestaurantService } from '../services/restaurant.service';
+
+const authStub = () => ({
+  user: signal(null),
+  role: signal<'customer' | 'restaurant'>('customer'),
+  fullName: signal(''),
+  displayName: signal('Customer'),
+  initials: signal('C'),
+  whenReady: () => Promise.resolve(),
+  logout: () => Promise.resolve(),
+});
 
 describe('HomePage', () => {
-  let component: HomePage;
-  let fixture: ComponentFixture<HomePage>;
-
   beforeEach(async () => {
-    fixture = TestBed.createComponent(HomePage);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
+    await TestBed.configureTestingModule({
+      imports: [HomePage],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authStub() },
+        { provide: LocationService, useValue: { getPosition: () => Promise.resolve({ lat: 13.3117, lng: 121.4478 }) } },
+        { provide: RestaurantService, useValue: { getNearby: () => Promise.resolve([]) } },
+      ],
+    }).compileComponents();
   });
 
   it('should create', () => {
-    expect(component).toBeTruthy();
+    const fixture = TestBed.createComponent(HomePage);
+    expect(fixture.componentInstance).toBeTruthy();
+  });
+
+  it('filters by craving and budget', () => {
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    page.allPlaces.set([
+      { id: 'a', name: 'Adobo', address: '', description: '', tags: ['Filipino'], priceLevel: 1, openNow: true, lat: 0, lng: 0, distanceM: 100 },
+      { id: 'b', name: 'Truffle', address: '', description: '', tags: ['Grill'], priceLevel: 3, openNow: true, lat: 0, lng: 0, distanceM: 50 },
+    ]);
+
+    page.toggleCraving('Filipino');
+    expect(page.shown().map(p => p.id)).toEqual(['a']);
+
+    page.activeCravings.set(new Set());
+    page.maxPrice.set(1);
+    (page as any).applyFilters();
+    expect(page.shown().map(p => p.id)).toEqual(['a']);
+
+    page.maxPrice.set(0);
+    page.term.set('truf');
+    (page as any).applyFilters();
+    expect(page.shown().map(p => p.id)).toEqual(['b']);
+  });
+
+  const place = (over: any) => ({
+    id: 'x', name: 'X', address: '', description: '', tags: [],
+    priceLevel: 1, openNow: true, lat: 0, lng: 0, distanceM: 100, ...over,
+  });
+
+  it('filters by distance and open now', () => {
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    page.allPlaces.set([
+      place({ id: 'near', distanceM: 200 }),
+      place({ id: 'far', distanceM: 2000 }),
+      place({ id: 'shut', distanceM: 300, openNow: false }),
+    ]);
+
+    page.maxDistance.set(500);
+    (page as any).applyFilters();
+    expect(page.shown().map(p => p.id)).toEqual(['near', 'shut']);
+
+    page.maxDistance.set(0);
+    page.openOnly.set(true);
+    (page as any).applyFilters();
+    expect(page.shown().map(p => p.id)).toEqual(['near', 'far']);
+  });
+
+  it('sorts by rating and matches searched menu items', () => {
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    page.allPlaces.set([
+      place({ id: 'a', name: 'Adobo', rating: 4.2, distanceM: 900 }),
+      place({ id: 'b', name: 'Truffle', rating: 4.9, distanceM: 100 }),
+    ]);
+
+    page.sort.set('rating');
+    (page as any).applyFilters();
+    expect(page.shown().map(p => p.id)).toEqual(['b', 'a']);
+
+    page.sort.set('distance');
+    page.term.set('cheeseburger');
+    page.foodMatches.set(new Set(['a']));
+    (page as any).applyFilters();
+    expect(page.shown().map(p => p.id)).toEqual(['a']);
+  });
+
+  it('groups results into home sections when nothing is filtered', () => {
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    page.allPlaces.set([
+      place({ id: 'a', name: 'Adobo', rating: 4.5, createdAt: 5, distanceM: 100, tags: ['Filipino'] }),
+      place({ id: 'b', name: 'Truffle', rating: 4, createdAt: 4, distanceM: 200, tags: ['Filipino'] }),
+      place({ id: 'c', name: 'Sisig', rating: 4.8, openNow: false, createdAt: 3, distanceM: 300 }),
+      place({ id: 'd', name: 'Halaya', openNow: false, createdAt: 6, distanceM: 400 }),
+      place({ id: 'e', name: 'Kape', createdAt: 1, distanceM: 500 }),
+    ]);
+    (page as any).applyFilters();
+
+    expect(page.sections().map(s => s.title))
+      .toEqual(['Open now', 'Popular near you', 'New restaurants']);
+
+    page.activeCravings.set(new Set(['Filipino']));
+    (page as any).applyFilters();
+    expect(page.sections().map(s => s.title)).toEqual(['Recommended for you']);
   });
 });

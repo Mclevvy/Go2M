@@ -1,0 +1,132 @@
+<ion-header>
+  <ion-toolbar color="primary">
+    <ion-buttons slot="start">
+      <ion-button (click)="back()" aria-label="Go back">
+        <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+    <ion-title>Help me decide</ion-title>
+  </ion-toolbar>
+  <ion-progress-bar [value]="(step() + 1) / 4"></ion-progress-bar>
+</ion-header>
+
+<ion-content>
+  <div class="wrap">
+    <!-- 1. craving -->
+    @if (step() === 0 && !matches().length) {
+      <h1>What are you craving?</h1>
+      <p class="sub">Pick everything that sounds good. We will only show places that match.</p>
+      <div class="chips">
+        @for (c of cravings; track c) {
+          <ion-chip [outline]="!has(c)" color="primary" (click)="toggleCraving(c)">
+            <ion-icon [name]="icon(c)"></ion-icon>
+            <ion-label>{{ c }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+      @if (!answers().cravings.length) { <p class="sub">Choose at least one to continue.</p> }
+    }
+
+    <!-- 2. budget -->
+    @if (step() === 1 && !matches().length) {
+      <h1>What is your budget?</h1>
+      <p class="sub">We will hide anything above this.</p>
+      <div class="choices">
+        @for (b of budgets; track b.value) {
+          <button type="button" class="choice" [class.on]="answers().maxPrice === b.value" (click)="setBudget(b.value)">
+            {{ b.label }}
+          </button>
+        }
+        <button type="button" class="choice" [class.on]="answers().maxPrice === 0" (click)="setBudget(0)">
+          Any price
+        </button>
+      </div>
+    }
+
+    <!-- 3. distance + open now -->
+    @if (step() === 2 && !matches().length) {
+      <h1>How far will you go?</h1>
+      <p class="sub">Straight-line distance from your location.</p>
+      <div class="choices">
+        @for (d of distances; track d) {
+          <button type="button" class="choice" [class.on]="answers().maxDistance === d" (click)="setDistance(d)">
+            {{ d }} km
+          </button>
+        }
+      </div>
+      <ion-item lines="none">
+        <ion-label>Only places open right now</ion-label>
+        <ion-toggle slot="end" [checked]="answers().openOnly" (ionChange)="setOpenOnly($any($event).detail.checked)"></ion-toggle>
+      </ion-item>
+      <p class="sub loc"><ion-icon name="location-outline"></ion-icon> {{ locationLabel() }}</p>
+    }
+
+    <!-- wizard navigation for steps 0-2 -->
+    @if (step() < 3 && !matches().length) {
+      <div class="footer">
+        <ion-button expand="block" color="primary" [disabled]="!canAdvance() || loading()" (click)="next()">
+          {{ step() === 2 ? 'Find places' : 'Next' }}
+          <ion-icon slot="end" name="arrow-forward-outline"></ion-icon>
+        </ion-button>
+      </div>
+    }
+
+    <!-- 4. results -->
+    @if (step() === 3 || matches().length) {
+      <h1>Here is what fits</h1>
+      <p class="sub">Ranked by how well each place matches your answers.</p>
+
+      @if (loading()) {
+        <app-loader message="Finding places that fit…" />
+      }
+
+      @if (problem()) { <p class="problem">{{ problem() }}</p> }
+
+      @for (m of matches(); track m.place.id; let i = $index) {
+        <button type="button" class="result anim-fade-up" [style.animation-delay.ms]="(i % 6) * 70" (click)="open(m.place.id)">
+          <span class="rank">{{ i + 1 }}</span>
+          <span class="body">
+            <span class="title">
+              @if (m.place.logo) {
+                <img class="title-logo" [src]="m.place.logo" [alt]="" loading="lazy" />
+              } @else {
+                <span class="title-initial">{{ initialOf(m.place.name) }}</span>
+              }
+              {{ m.place.name }}
+            </span>
+            <span class="label" [class.perfect]="m.label === 'Perfect match'">{{ m.label }}</span>
+            <span class="meta">
+              <span class="stars">
+                @for (s of [1, 2, 3, 4, 5]; track s) {
+                  <ion-icon [name]="s <= round(m.place.rating ?? 0) ? 'star' : 'star-outline'"></ion-icon>
+                }
+              </span>
+              {{ '₱'.repeat(m.place.priceLevel) }} · {{ km(m.place.distanceM) }}
+            </span>
+            @for (r of m.reasons; track r) { <span class="reason">{{ r }}</span> }
+          </span>
+          <span class="save" (click)="$event.stopPropagation(); save(m.place)" aria-label="Save">
+            <ion-icon [name]="userData.isFavorite(m.place.id) ? 'heart' : 'heart-outline'"></ion-icon>
+          </span>
+        </button>
+      }
+
+      @if (matches().length) {
+        <div class="footer">
+          <ion-button expand="block" color="secondary" (click)="decide()">
+            <ion-icon slot="start" name="dice-outline"></ion-icon>
+            Shuffle my options
+          </ion-button>
+          <ion-button expand="block" fill="outline" (click)="applyToDiscover()">
+            Use these filters in Discover
+            <ion-icon slot="end" name="arrow-forward-outline"></ion-icon>
+          </ion-button>
+        </div>
+      } @else {
+        <ion-button expand="block" color="primary" (click)="back()">
+          Change my answers
+        </ion-button>
+      }
+    }
+  </div>
+</ion-content>
