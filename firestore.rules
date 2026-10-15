@@ -434,11 +434,18 @@ service cloud.firestore {
       // the caller's pointer under users/{uid}/myReservations carries neither, so a
       // deleted account has exactly these documents to withdraw.
       match /reservations/{resId} {
-        // The customer who asked, the owner who must answer, or an admin.
-        allow read: if isEnabled()
+        // One request, read by the customer who asked, the owner who must answer,
+        // or an admin. This is a `get`: a single document exists to be inspected.
+        allow get: if isEnabled()
           && (resource.data.customerUid == request.auth.uid
               || isRestaurantOwner(rid)
               || isAdmin());
+
+        // A query has no document to inspect — `resource` is a non-existent document
+        // for a list, so the customer check above cannot be evaluated here and would
+        // make the whole expression fail. Listing is therefore owner-only, which is
+        // the only caller: getForRestaurant() feeds the owner's own bookings panel.
+        allow list: if isEnabled() && (isRestaurantOwner(rid) || isAdmin());
 
         // A request starts pending, unedited and without an updatedAt, in a slot
         // that has not started yet. Party size and the service window are bounded
@@ -469,13 +476,16 @@ service cloud.firestore {
           && request.resource.data.note.size() <= 500
           && request.resource.data.createdAt == request.time;
 
-        // The customer withdraws their own pending request and nothing else: the
-        // status may only become cancelled, only status/editCount/updatedAt may move
-        // (so a tampered client cannot rewrite the contact details or the note while
-        // cancelling), and editCount must advance by exactly one.
+        // The customer withdraws their own request, whether it is still pending or was
+        // already confirmed: both may only become cancelled, only
+        // status/editCount/updatedAt may move (so a tampered client cannot rewrite the
+        // contact details or the note while cancelling), and editCount must advance by
+        // exactly one.
         allow update: if isEnabled()
           && request.auth.uid == resource.data.customerUid
-          && resource.data.status == 'pending'
+          && (resource.data.status == 'pending'
+              || (resource.data.status == 'approved'
+                  && request.resource.data.status == 'cancelled'))
           && request.resource.data.status == 'cancelled'
           && request.resource.data.editCount is int
           && request.resource.data.editCount == resource.data.editCount + 1
