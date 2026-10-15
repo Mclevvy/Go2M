@@ -406,6 +406,15 @@ export class RestaurantService {
     await updateDoc(doc(db, 'restaurants', uid, 'menu', itemId), { available });
   }
 
+  /**
+   * The opt-in switch for reservations. Its own write, not a field of PlaceInput:
+   * the listing form must not be able to clear it by accident, and the rules pin it
+   * outside the editable listing set.
+   */
+  async setReservationEnabled(uid: string, enabled: boolean) {
+    await updateDoc(doc(db, 'restaurants', uid), { reservationEnabled: enabled });
+  }
+
   async setItemPhoto(uid: string, itemId: string, photo: string) {
     await updateDoc(doc(db, 'restaurants', uid, 'menu', itemId), { photo });
   }

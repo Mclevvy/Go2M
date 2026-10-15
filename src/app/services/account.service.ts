@@ -5,19 +5,20 @@ import {
 } from 'firebase/firestore';
 import { deleteUser, type User } from 'firebase/auth';
 import { db } from '../firebase';
+import { MyReservationRef, docToMyReservationRef, reservationDocId } from '../models/place.model';
 import { AuthService } from './auth.service';
 import { PhotoService } from './photo.service';
 import { RestaurantService } from './restaurant.service';
 
 /** Personal data kept under users/{uid}. */
-export const USER_SUBS = ['favorites', 'dishFavorites', 'history', 'searches', 'myReviews', 'notifications'] as const;
+export const USER_SUBS = ['favorites', 'dishFavorites', 'history', 'searches', 'myReviews', 'myReservations', 'notifications'] as const;
 
 /**
  * Everything an owner owns under restaurants/{uid}. The daily rollup is listed as
  * `statsDays` because the nested `stats/days` shape has an odd number of path
  * segments: doc() rejected it, so those documents never existed to be cleaned up.
  */
-export const RESTAURANT_SUBS = ['menu', 'reviews', 'promotions', 'statsDays', 'stats/saves'] as const;
+export const RESTAURANT_SUBS = ['menu', 'reviews', 'reservations', 'promotions', 'statsDays', 'stats/saves'] as const;
 
 /** Firestore commits at most 500 writes per batch. */
 export function chunk<T>(items: T[], size = 400): T[][] {
@@ -36,6 +37,19 @@ export function chunk<T>(items: T[], size = 400): T[][] {
 export function reviewDeletePaths(restaurantId: string, uid: string): [string, string] {
   const review = `restaurants/${restaurantId}/reviews/${uid}`;
   return [`${review}/revisions`, review];
+}
+
+/**
+ * The paths one reservation has to be removed from, the restaurant copy first: a
+ * half-finished purge must never leave a live reservation whose owner copy is gone.
+ * The pointer's document id is the id the customer wrote it under
+ * (reservationDocId), so the purge needs no extra field on the pointer.
+ */
+export function reservationDeletePaths(uid: string, refs: MyReservationRef[]): [string, string][] {
+  return refs.map(ref => {
+    const id = reservationDocId(uid, ref.slotStart);
+    return [`restaurants/${ref.restaurantId}/reservations/${id}`, `users/${uid}/myReservations/${id}`];
+  });
 }
 
 /**
@@ -128,6 +142,11 @@ export class AccountService {
       // the text, the photo URLs and the edit archive still public. myReviews is the
       // index of them and clearUserData() below deletes it, hence this runs first.
       await this.withdrawCustomerReviews(uid);
+      // Same for reservations: the contact details and the note live on the
+      // restaurant's copy, so leaving that behind would outlive the person who gave
+      // them. myReservations is the index of them and clearUserData() below deletes
+      // it, hence this runs first.
+      await this.withdrawCustomerReservations(uid);
     }
 
     // Every role stores a photo under restaurants/{uid}/profile (customers use it for
@@ -183,6 +202,32 @@ export class AccountService {
       await this.photos.deleteReviewPhotos(uid);
     } catch (e) {
       console.warn(`[account] could not clear review photos for ${uid}`, e);
+    }
+  }
+
+  /**
+   * Withdraws every reservation this customer made, from both sides of the dual write,
+   * so no contact detail or note survives the account that gave it.
+   *
+   * Isolated per reservation like withdrawCustomerReviews: one refused document must
+   * not strand the rest, because the account has to stay deletable either way.
+   */
+  private async withdrawCustomerReservations(uid: string) {
+    let pointers: QuerySnapshot<DocumentData>;
+    try {
+      pointers = await getDocs(collection(db, 'users', uid, 'myReservations'));
+    } catch (e) {
+      console.warn(`[account] could not list users/${uid}/myReservations`, e);
+      return;
+    }
+    const refs = pointers.docs.map(d => docToMyReservationRef(d.id, d.data()));
+    for (const [reservation, pointer] of reservationDeletePaths(uid, refs)) {
+      try {
+        await deleteDoc(doc(db, reservation));
+        await deleteDoc(doc(db, pointer));
+      } catch (e) {
+        console.warn(`[account] could not withdraw ${reservation}`, e);
+      }
     }
   }
 

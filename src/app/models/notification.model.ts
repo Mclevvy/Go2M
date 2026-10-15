@@ -3,7 +3,7 @@
  * drifted: the type declared 'report', which the rules rejected, and the rules
  * allowed 'promotion', which the type could not express. Neither is emitted yet.
  */
-export type NotificationKind = 'review' | 'reply' | 'listing' | 'promotion' | 'system' | 'report';
+export type NotificationKind = 'review' | 'reply' | 'listing' | 'promotion' | 'system' | 'report' | 'reservation';
 
 export interface AppNotification {
   id: string;
@@ -21,6 +21,7 @@ export const KIND_ICONS: Record<NotificationKind, string> = {
   listing: 'shield-checkmark-outline',
   report: 'flag-outline',
   promotion: 'pricetag-outline',
+  reservation: 'calendar-outline',
   system: 'sparkles-outline',
 };
 
@@ -30,6 +31,7 @@ export const KIND_COLORS: Record<NotificationKind, string> = {
   listing: 'success',
   report: 'danger',
   promotion: 'tertiary',
+  reservation: 'tertiary',
   system: 'secondary',
 };
 

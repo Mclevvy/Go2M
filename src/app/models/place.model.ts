@@ -1,5 +1,5 @@
 import {
-  OpeningPeriod, isOpenAt, normalizeOpeningHours,
+  isManualCloseActive, OpeningPeriod, isOpenAt, normalizeOpeningHours,
 } from './hours.util';
 
 export type Role = 'customer' | 'restaurant' | 'admin';
@@ -235,6 +235,8 @@ export interface UserPreferences {
   openOnly: boolean;
   /** Set once the user finishes the welcome flow. */
   onboarded?: boolean;
+  /** Set once the user completes the Decide flow and applies it to Discover. */
+  decideCompleted?: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -244,7 +246,14 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   openOnly: false,
 };
 
-export interface Coords { lat: number; lng: number; }
+export interface Coords {
+  lat: number;
+  lng: number;
+  /** Fix radius in meters; undefined when the platform does not report it. */
+  accuracy?: number;
+  /** True only for the hardcoded fallback centre, never for a real reading. */
+  fallback?: boolean;
+}
 
 export interface MenuItem {
   id: string;
@@ -283,6 +292,8 @@ export interface Place {
   /** Set by the admin console. Restaurants created before moderation existed are treated as approved. */
   status?: 'pending' | 'approved' | 'rejected' | 'suspended';
   verified?: boolean;
+  /** Absent means the owner never turned reservations on, so the feature stays hidden. */
+  reservationEnabled?: boolean;
 }
 
 export type PlaceInput = Omit<Place, 'id' | 'distanceM'>;
@@ -290,23 +301,30 @@ export type PlaceInput = Omit<Place, 'id' | 'distanceM'>;
 export const CRAVINGS = [
   'Filipino', 'Chicken', 'Burgers', 'Pizza', 'Noodles', 'Rice Meals', 'Steak',
   'Seafood', 'Coffee', 'Drinks', 'Dessert', 'Grill', 'Healthy',
+  'Sisig', 'BBQ', 'Lechon', 'Silog', 'Merienda', 'Korean',
 ];
 
 /** Ionicon per craving, used for the category tiles. */
 export const CRAVING_ICON: Record<string, string> = {
-  Filipino: 'restaurant-outline',
-  Chicken: 'egg-outline',
+  Filipino: 'filipino',
+  Chicken: 'chicken',
   Burgers: 'fast-food-outline',
   Pizza: 'pizza-outline',
-  Noodles: 'restaurant-outline',
-  'Rice Meals': 'nutrition-outline',
-  Steak: 'flame-outline',
+  Noodles: 'noodles',
+  'Rice Meals': 'rice',
+  Steak: 'steak',
   Seafood: 'fish-outline',
   Coffee: 'cafe-outline',
-  Drinks: 'beer-outline',
+  Drinks: 'drinks',
   Dessert: 'ice-cream-outline',
-  Grill: 'fast-food-outline',
+  Grill: 'grill',
   Healthy: 'leaf-outline',
+  Sisig: 'sisig',
+  BBQ: 'bbq',
+  Lechon: 'lechon',
+  Silog: 'silog',
+  Merienda: 'merienda',
+  Korean: 'korean',
 };
 
 export const MENU_CATEGORIES = ['Featured', 'Meals', 'Burgers', 'Chicken', 'Drinks', 'Desserts', 'Others'];
@@ -322,7 +340,7 @@ export function docToPlace(id: string, d: any, distanceM = 0, now = new Date()):
     tags: d.tags ?? [],
     priceLevel: d.priceLevel ?? 1,
     hours,
-    openNow: hours.length > 0 ? isOpenAt(hours, now) : !!d.openNow,
+    openNow: isManualCloseActive(d.manuallyClosedUntil, now) ? false : (hours.length > 0 ? isOpenAt(hours, now) : !!d.openNow),
     lat: d.lat,
     lng: d.lng,
     distanceM,
@@ -335,6 +353,8 @@ export function docToPlace(id: string, d: any, distanceM = 0, now = new Date()):
     createdAt: d.createdAt?.toMillis?.() ?? (typeof d.createdAt === 'number' ? d.createdAt : undefined),
     status: d.status ?? 'approved',
     verified: !!d.verified,
+    // Absent means off: no listing shows a Reserve button until its owner opts in.
+    reservationEnabled: d.reservationEnabled === true,
   };
 }
 
@@ -486,5 +506,163 @@ export function docToPromotion(id: string, d: any): Promotion {
     terms: d.terms ?? '',
     startAt: d.startAt ?? 0,
     endAt: d.endAt ?? 0,
+  };
+}
+
+// ------------------------------------------------------------------ reservations
+//
+// A request a customer sent to one restaurant. The document lives at
+// restaurants/{rid}/reservations/{id}; the id is deterministic (see
+// reservationDocId) so a double submit cannot become two pending requests.
+
+export type ReservationStatus = 'pending' | 'approved' | 'declined' | 'cancelled' | 'completed';
+
+/** Party size is clamped to the range the rules accept, never stored outside it. */
+export const MIN_PARTY_SIZE = 1;
+export const MAX_PARTY_SIZE = 20;
+
+/** Default service window and its hard cap, mirrored by the rules. */
+export const DEFAULT_SLOT_MINUTES = 90;
+export const MAX_SLOT_MINUTES = 240;
+
+/** How far ahead a table may be requested, mirrored by the sheet's date picker. */
+export const RESERVATION_WINDOW_DAYS = 90;
+
+export interface Reservation {
+  id: string;
+  /** The restaurant it was requested from. Never stored in the document: it is the path. */
+  restaurantId: string;
+  customerUid: string;
+  customerName: string;
+  contact: string;
+  partySize: number;
+  slotStart: number;
+  slotEnd: number;
+  status: ReservationStatus;
+  note: string;
+  createdAt: number;
+  /** Set by the first transition; a fresh request carries none. */
+  updatedAt?: number;
+  /** Names the audit trail: a customer cancel advances it by one. */
+  editCount: number;
+}
+
+/** The caller's pointer to a reservation, for the My Reservations list. */
+export interface MyReservationRef {
+  restaurantId: string;
+  restaurantName: string;
+  partySize: number;
+  slotStart: number;
+  slotEnd: number;
+  status: ReservationStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * Clamps a party size into the range the rules allow. Anything non-numeric becomes
+ * the minimum rather than NaN, because a NaN would be refused by the rules and
+ * surface as a bare permission-denied the customer cannot act on.
+ */
+export function clampPartySize(value: unknown): number {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return MIN_PARTY_SIZE;
+  return Math.min(MAX_PARTY_SIZE, Math.max(MIN_PARTY_SIZE, n));
+}
+
+/**
+ * The document id of a reservation is the customer and the slot, so one tap cannot
+ * book the same slot twice: the second write is an update, which the rules refuse.
+ */
+export function reservationDocId(uid: string, slotStart: number): string {
+  return `${uid}_${slotStart}`;
+}
+
+const RESERVATION_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const RESERVATION_TIME = /^(\d{2}):(\d{2})$/;
+
+/**
+ * Reads a picked date and time into epoch ms, or null when either is malformed.
+ * Local time, because opening hours are local (hours.util.ts minutesSinceMidnight).
+ */
+export function reservationSlotStart(date: string, time: string): number | null {
+  const d = RESERVATION_DATE.exec(date ?? '');
+  const t = RESERVATION_TIME.exec(time ?? '');
+  if (!d || !t) return null;
+  const month = Number(d[2]);
+  const day = Number(d[3]);
+  const hour = Number(t[1]);
+  const minute = Number(t[2]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  return new Date(Number(d[1]), month - 1, day, hour, minute).getTime();
+}
+
+/** The default service window: a slot lasts DEFAULT_SLOT_MINUTES unless capped. */
+export function reservationSlotEnd(slotStart: number): number {
+  return slotStart + DEFAULT_SLOT_MINUTES * 60_000;
+}
+
+export interface ReservationProblemInput {
+  date: string;
+  time: string;
+  partySize: number;
+  contact: string;
+  hours: OpeningPeriod[];
+  now: number;
+}
+
+/**
+ * Why this slot cannot be requested yet, or null when it can. The order is the order
+ * a customer fixes things in: pick a slot that exists, in the future, inside the
+ * booking window, while the shop is open, then leave a way to be reached.
+ */
+export function reservationProblem(input: ReservationProblemInput): string | null {
+  const slotStart = reservationSlotStart(input.date, input.time);
+  if (slotStart === null) return 'Pick a date and a time.';
+  if (slotStart < input.now) return 'That time is in the past.';
+  if (slotStart > input.now + RESERVATION_WINDOW_DAYS * 86_400_000) {
+    return `Book up to ${RESERVATION_WINDOW_DAYS} days ahead.`;
+  }
+  // No hours means the owner never set a schedule; skip the check rather than
+  // refusing every request at a listing that never opted in.
+  if (input.hours.length > 0 && !isOpenAt(input.hours, new Date(slotStart))) {
+    return 'The restaurant is closed at that time — check its opening hours.';
+  }
+  if (reservationSlotEnd(slotStart) - slotStart > MAX_SLOT_MINUTES * 60_000) return 'That slot is too long.';
+  if (!input.contact.trim()) return 'Add a contact so the restaurant can reach you.';
+  return null;
+}
+
+export function docToReservation(id: string, d: any, restaurantId = ''): Reservation {
+  return {
+    id,
+    restaurantId,
+    customerUid: d.customerUid ?? '',
+    customerName: d.customerName ?? 'Customer',
+    contact: d.contact ?? '',
+    partySize: clampPartySize(d.partySize),
+    slotStart: toMillis(d.slotStart),
+    slotEnd: toMillis(d.slotEnd),
+    // An absent status reads as pending rather than inventing one the rules never set.
+    status: (d.status ?? 'pending') as ReservationStatus,
+    note: d.note ?? '',
+    createdAt: toMillis(d.createdAt),
+    updatedAt: toMillis(d.updatedAt) || undefined,
+    editCount: Math.max(0, Math.floor(Number(d.editCount) || 0)),
+  };
+}
+
+export function docToMyReservationRef(id: string, d: any): MyReservationRef {
+  return {
+    // Read from the document, never from the id: unlike a review pointer, the id
+    // here is the customer and the slot, so it does not name the restaurant.
+    restaurantId: d.restaurantId ?? '',
+    restaurantName: d.restaurantName ?? '',
+    partySize: clampPartySize(d.partySize),
+    slotStart: toMillis(d.slotStart),
+    slotEnd: toMillis(d.slotEnd),
+    status: (d.status ?? 'pending') as ReservationStatus,
+    createdAt: toMillis(d.createdAt),
+    updatedAt: toMillis(d.updatedAt ?? d.createdAt),
   };
 }

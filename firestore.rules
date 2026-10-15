@@ -10,11 +10,16 @@ rules_version = '2';
  *   users/{uid}/searches/{slug}                   recent search terms
  *   users/{uid}/notifications/{id}                 in-app notifications
  *   users/{uid}/myReviews/{restaurantId}           the caller's own review pointers
+ *   users/{uid}/myReservations/{uid}_{slotStart}    the caller's own reservation pointers
  *   restaurants/{ownerUid}                         listing, doc id == owner uid
- *     contact, weekly hours, cover photo, and logo are owner-editable
+ *     contact, weekly hours, cover photo, logo, and the temporary
+ *     manuallyClosedUntil closure are owner-editable
+ *     reservationEnabled is the owner's opt-in for table requests
  *   restaurants/{ownerUid}/menu/{itemId}            menu items
  *   restaurants/{ownerUid}/reviews/{authorUid}     one review per customer; owners cannot review themselves
  *     .../reviews/{authorUid}/revisions/{n}       private edit history, admin-only read
+ *   restaurants/{ownerUid}/reservations/{uid}_{slotStart}
+ *     a table request; the id is the customer and the slot, so one tap cannot book twice
  *   restaurants/{ownerUid}/promotions/{promoId}     owner promotions
  *   restaurants/{ownerUid}/statsDays/{yyyy-mm-dd}  daily views
  *   restaurants/{ownerUid}/stats/saves              total saves counter
@@ -143,10 +148,11 @@ service cloud.firestore {
       // disabled belong to an admin or to Firebase Auth. photoURL is allowed
       // so a future client can mirror the Auth-profile photo onto the doc;
       // the app currently stores it on the Auth user record instead.
+      // favoritesPurged marks the owner's one-time saved-places cleanup.
       allow update: if isOwner(uid)
         && isEnabled()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-             'fullName', 'preferences', 'onboarded', 'photoURL'
+             'fullName', 'preferences', 'onboarded', 'photoURL', 'favoritesPurged'
            ]);
 
       allow update: if isAdmin();
@@ -195,6 +201,25 @@ service cloud.firestore {
           && request.resource.data.rating <= 5;
       }
 
+      // The caller's own reservation pointers, so My Reservations can list them
+      // without a collectionGroup query across every restaurant. A summary only:
+      // the contact details and the note stay on the restaurant's document, so the
+      // list never carries them and the reservation is never editable from here.
+      match /myReservations/{resId} {
+        allow read, delete: if isOwner(uid);
+
+        allow create, update: if isOwner(uid) && isEnabled()
+          && request.resource.data.restaurantId is string
+          && request.resource.data.restaurantId.size() <= 128
+          && request.resource.data.restaurantName is string
+          && request.resource.data.restaurantName.size() <= 120
+          && request.resource.data.partySize is int
+          && request.resource.data.partySize >= 1
+          && request.resource.data.partySize <= 20
+          && request.resource.data.slotStart is int
+          && request.resource.data.slotEnd is int;
+      }
+
       match /notifications/{id} {
         // Only the recipient reads, marks read, or clears their box.
         allow read, delete: if isOwner(uid) && isEnabled();
@@ -207,7 +232,7 @@ service cloud.firestore {
         allow create: if isEnabled()
           && request.resource.data.to == uid
           && request.resource.data['read'] == false
-          && request.resource.data.kind in ['review', 'reply', 'listing', 'promotion', 'system']
+          && request.resource.data.kind in ['review', 'reply', 'listing', 'promotion', 'reservation', 'system']
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 120
           && request.resource.data.body is string
@@ -248,11 +273,17 @@ service cloud.firestore {
 
       // Owner edits. Only the fields in PlaceInput may change, which leaves
       // status, verified, rating and createdAt under admin control.
+      // `manuallyClosedUntil` is the owner's own temporary closure: a moment the
+      // shop reopens by itself. `reservationEnabled` is the opt-in for table
+      // requests, written by its own toggle rather than by the listing form, so an
+      // edit cannot silently clear it. The client reads both defensively, so a junk
+      // value only ever fails open (shop shows as normally open), never privileged.
       allow update: if isRestaurantOwner(rid)
         && isEnabled()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
              'name', 'emoji', 'address', 'contact', 'description', 'tags', 'priceLevel', 'openNow',
-             'hours', 'lat', 'lng', 'geohash', 'category', 'photo', 'logo', 'coverPhoto', 'promo'
+             'hours', 'lat', 'lng', 'geohash', 'category', 'photo', 'logo', 'coverPhoto', 'promo',
+             'manuallyClosedUntil', 'reservationEnabled'
            ]);
 
       // recountRating() is client-side, so the aggregate is writable by any
@@ -392,6 +423,87 @@ service cloud.firestore {
           // its history behind forever with nobody able to remove it.
           allow delete: if request.auth.uid == authorUid || isAdmin();
         }
+      }
+
+      // A table request from one customer to one restaurant. The document id is the
+      // customer and the slot, so a second tap for the same slot is an update, which
+      // the update clauses below refuse: two pending requests for one slot are
+      // impossible by construction rather than by a client-side guard.
+      //
+      // The contact details and the note live only here, on the restaurant's copy:
+      // the caller's pointer under users/{uid}/myReservations carries neither, so a
+      // deleted account has exactly these documents to withdraw.
+      match /reservations/{resId} {
+        // The customer who asked, the owner who must answer, or an admin.
+        allow read: if isEnabled()
+          && (resource.data.customerUid == request.auth.uid
+              || isRestaurantOwner(rid)
+              || isAdmin());
+
+        // A request starts pending, unedited and without an updatedAt, in a slot
+        // that has not started yet. Party size and the service window are bounded
+        // here as well, because a clamp in the client is a courtesy, not a guard.
+        allow create: if isEnabled()
+          && request.auth.uid == request.resource.data.customerUid
+          && request.auth.uid != rid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.editCount == 0
+          && !('updatedAt' in request.resource.data)
+          && request.resource.data.keys().hasOnly([
+               'customerUid', 'customerName', 'contact', 'partySize', 'slotStart',
+               'slotEnd', 'status', 'note', 'editCount', 'createdAt'
+             ])
+          && request.resource.data.partySize is int
+          && request.resource.data.partySize >= 1
+          && request.resource.data.partySize <= 20
+          && request.resource.data.slotStart is int
+          && request.resource.data.slotEnd is int
+          && request.resource.data.slotEnd > request.resource.data.slotStart
+          && request.resource.data.slotEnd <= request.resource.data.slotStart + 240 * 60 * 1000
+          && request.resource.data.slotStart >= request.time
+          && request.resource.data.customerName is string
+          && request.resource.data.customerName.size() <= 80
+          && request.resource.data.contact is string
+          && request.resource.data.contact.size() <= 120
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 500
+          && request.resource.data.createdAt == request.time;
+
+        // The customer withdraws their own pending request and nothing else: the
+        // status may only become cancelled, only status/editCount/updatedAt may move
+        // (so a tampered client cannot rewrite the contact details or the note while
+        // cancelling), and editCount must advance by exactly one.
+        allow update: if isEnabled()
+          && request.auth.uid == resource.data.customerUid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.editCount is int
+          && request.resource.data.editCount == resource.data.editCount + 1
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'editCount', 'updatedAt'
+             ]);
+
+        // The owner answers a pending request and closes an approved one. Only
+        // status may move, so a stale or malicious owner write cannot rewrite the
+        // customer's details; the pairing with the stored status is what refuses an
+        // approval that arrives after a cancellation, or a second approval.
+        allow update: if isRestaurantOwner(rid)
+          && request.resource.data.updatedAt == request.time
+          && ((resource.data.status == 'pending'
+                && request.resource.data.status in ['approved', 'declined'])
+              || (resource.data.status == 'approved'
+                  && request.resource.data.status in ['completed', 'cancelled']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow update: if isAdmin();
+
+        // The customer withdraws their own request with the account, and an owner
+        // wiping their listing on account deletion is a legitimate client write, not
+        // an admin one. The owner's delete covers every booking they ever received.
+        allow delete: if isAdmin()
+          || request.auth.uid == resource.data.customerUid
+          || isRestaurantOwner(rid);
       }
 
       // Per-dish reviews were removed: a review now describes the overall

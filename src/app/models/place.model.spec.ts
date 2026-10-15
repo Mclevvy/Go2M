@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASPECT_MIN_RATINGS, aspectIsPublic, canReviewListing, dishFavoriteKey, docToMyReviewRef,
-  docToReview, docToReviewReport, docToReviewRevision, isOwnReviewDocId, MAX_REVIEW_PHOTOS,
-  photoList, reviewAverages, reviewPhotos, reviewReportId, reviewRevisionId, reviewTagIcon,
-  splitList, Review,
+  ASPECT_MIN_RATINGS, aspectIsPublic, canReviewListing, clampPartySize, DEFAULT_SLOT_MINUTES,
+  dishFavoriteKey, docToMyReservationRef, docToMyReviewRef, docToPlace, docToReservation,
+  docToReview, docToReviewReport, docToReviewRevision, isOwnReviewDocId,
+  MAX_PARTY_SIZE, MAX_REVIEW_PHOTOS, MAX_SLOT_MINUTES, photoList, RESERVATION_WINDOW_DAYS,
+  ReservationProblemInput, reservationDocId, reservationProblem, reservationSlotEnd,
+  reservationSlotStart, reviewAverages, reviewPhotos, reviewReportId, reviewRevisionId,
+  reviewTagIcon, splitList, Review,
 } from './place.model';
 
 const review = (over: Partial<Review> = {}): Review => ({
@@ -268,5 +271,172 @@ describe('dishFavoriteKey', () => {
     // Dish saving survives the review rewrite; only reviews were removed.
     expect(dishFavoriteKey('r1', 'm1')).toBe('r1_m1');
     expect(dishFavoriteKey('r1', 'm1')).not.toBe(dishFavoriteKey('r2', 'm1'));
+  });
+});
+
+describe('docToPlace openNow', () => {
+  const now = new Date(2026, 9, 4, 12, 0);
+  const hours = [{ startDay: 0, endDay: 0, opensAt: '09:00', closesAt: '17:00' }];
+
+  it('follows the weekly hours while no manual close is set', () => {
+    expect(docToPlace('r1', { hours, openNow: false }, 0, now).openNow).toBe(true);
+  });
+
+  it('reports closed while a manual close is still in the future', () => {
+    const doc = { hours, manuallyClosedUntil: { toDate: () => new Date(now.getTime() + 3_600_000) } };
+    expect(docToPlace('r1', doc, 0, now).openNow).toBe(false);
+  });
+
+  it('goes back to the weekly hours once the manual close has expired', () => {
+    const doc = { hours, manuallyClosedUntil: { toDate: () => new Date(now.getTime() - 3_600_000) } };
+    expect(docToPlace('r1', doc, 0, now).openNow).toBe(true);
+  });
+});
+
+describe('docToPlace reservationEnabled', () => {
+  it('reads only a real true, so a tampered string cannot turn the feature on', () => {
+    expect(docToPlace('r1', { reservationEnabled: true }).reservationEnabled).toBe(true);
+    expect(docToPlace('r1', { reservationEnabled: 'yes' }).reservationEnabled).toBe(false);
+  });
+
+  it('treats an absent flag as off, so no existing listing shows a Reserve button', () => {
+    expect(docToPlace('r1', {}).reservationEnabled).toBe(false);
+  });
+});
+
+describe('docToReservation', () => {
+  it('maps a stored reservation field for field', () => {
+    const r = docToReservation('res1', {
+      customerUid: 'u1', customerName: 'Ana', contact: '09171234567', partySize: 4,
+      slotStart: { toMillis: () => 1_000 }, slotEnd: { toMillis: () => 541_000 },
+      note: 'window seat', createdAt: { toMillis: () => 500 }, editCount: 0,
+    });
+    expect(r).toMatchObject({
+      id: 'res1', customerUid: 'u1', customerName: 'Ana', contact: '09171234567',
+      partySize: 4, slotStart: 1_000, slotEnd: 541_000, status: 'pending',
+      note: 'window seat', createdAt: 500, editCount: 0,
+    });
+    expect(r.updatedAt).toBeUndefined();
+  });
+
+  it('takes the restaurant from the path it was read from', () => {
+    expect(docToReservation('res1', {}, 'r9').restaurantId).toBe('r9');
+  });
+
+  it('reads plain numbers as well as Firestore timestamps', () => {
+    const r = docToReservation('res1', { createdAt: 5, updatedAt: 7, partySize: 2 });
+    expect([r.createdAt, r.updatedAt]).toEqual([5, 7]);
+  });
+
+  it('clamps a party size the rules would refuse', () => {
+    expect(docToReservation('r', { partySize: 99 }).partySize).toBe(20);
+    expect(docToReservation('r', { partySize: 0 }).partySize).toBe(1);
+    expect(docToReservation('r', { partySize: '4' }).partySize).toBe(4);
+  });
+
+  it('treats an absent status as pending instead of inventing one', () => {
+    expect(docToReservation('r', {}).status).toBe('pending');
+  });
+});
+
+describe('docToMyReservationRef', () => {
+  it('mirrors docToMyReviewRef and falls back updatedAt to createdAt', () => {
+    const ref = docToMyReservationRef('u1_1000', {
+      restaurantId: 'r1', restaurantName: "Juan's Burger", partySize: 2,
+      slotStart: 1_000, slotEnd: 541_000, status: 'approved', createdAt: 500,
+    });
+    expect(ref).toEqual({
+      // The id names the customer and the slot, so the restaurant comes from the
+      // document: reading it from the id would point the cancel at a path that
+      // does not exist.
+      restaurantId: 'r1', restaurantName: "Juan's Burger", partySize: 2,
+      slotStart: 1_000, slotEnd: 541_000, status: 'approved', createdAt: 500, updatedAt: 500,
+    });
+  });
+});
+
+describe('clampPartySize', () => {
+  it('holds the rules range of 1 to 20', () => {
+    expect([clampPartySize(0), clampPartySize(1), clampPartySize(20), clampPartySize(21)])
+      .toEqual([1, 1, 20, 20]);
+  });
+
+  it('rounds and refuses nonsense instead of storing NaN', () => {
+    expect(clampPartySize(4.6)).toBe(5);
+    expect(clampPartySize('abc')).toBe(1);
+    expect(clampPartySize(null)).toBe(1);
+  });
+
+  it('agrees with the exported bounds the rules pin', () => {
+    expect([MAX_PARTY_SIZE, clampPartySize(MAX_PARTY_SIZE + 1)]).toEqual([20, 20]);
+  });
+});
+
+describe('reservationDocId', () => {
+  it('scopes a booking to the customer and the slot, so one tap cannot book twice', () => {
+    expect(reservationDocId('u1', 1_000)).toBe('u1_1000');
+    expect(reservationDocId('u1', 1_000)).not.toBe(reservationDocId('u1', 2_000));
+    expect(reservationDocId('u1', 1_000)).not.toBe(reservationDocId('u2', 1_000));
+  });
+});
+
+describe('reservation slot bounds', () => {
+  it('reads a local date and time into epoch ms and rejects a bad time', () => {
+    expect(reservationSlotStart('2026-10-16', '18:30')).toBe(new Date(2026, 9, 16, 18, 30).getTime());
+    expect(reservationSlotStart('2026-10-16', '25:99')).toBeNull();
+    expect(reservationSlotStart('16/10/2026', '18:30')).toBeNull();
+  });
+
+  it('rejects an impossible month or day rather than rolling into the next one', () => {
+    expect(reservationSlotStart('2026-13-01', '18:30')).toBeNull();
+    expect(reservationSlotStart('2026-10-32', '18:30')).toBeNull();
+  });
+
+  it('defaults the window to 90 minutes and keeps it inside the 4-hour cap', () => {
+    expect(reservationSlotEnd(1_000) - 1_000).toBe(DEFAULT_SLOT_MINUTES * 60_000);
+    expect(reservationSlotEnd(1_000) - 1_000).toBeLessThanOrEqual(MAX_SLOT_MINUTES * 60_000);
+  });
+});
+
+describe('reservationProblem', () => {
+  const hours = [{ startDay: 1, endDay: 1, opensAt: '09:00', closesAt: '17:00' }]; // Monday
+  const now = new Date(2026, 9, 14, 12, 0).getTime();                            // Wednesday
+  const ok = (over: Partial<ReservationProblemInput> = {}) => reservationProblem({
+    date: '2026-10-19', time: '12:00', partySize: 2, contact: '09171234567',
+    hours, now, ...over,
+  });
+
+  it('accepts a slot inside the hours and inside the window', () => {
+    expect(ok()).toBeNull();
+  });
+
+  it('refuses a slot that has already started', () => {
+    expect(ok({ date: '2026-10-14', time: '10:00' })).toContain('past');
+  });
+
+  it('refuses a day more than 90 days out', () => {
+    expect(ok({ date: '2027-01-15' })).toContain('90');
+  });
+
+  it('refuses a closed day', () => {
+    // 2026-10-18 is a Sunday and the listing opens Mondays only.
+    expect(ok({ date: '2026-10-18', time: '12:00' })).toContain('closed');
+  });
+
+  it('refuses a time outside opening hours', () => {
+    expect(ok({ time: '20:00' })).toContain('hours');
+  });
+
+  it('refuses a missing contact, because the owner has no other way to reach them', () => {
+    expect(ok({ contact: '' })).toContain('contact');
+  });
+
+  it('skips the closed-day check when the owner never set hours', () => {
+    expect(ok({ hours: [], date: '2026-10-18' })).toBeNull();
+  });
+
+  it('refuses an unparseable date or time before anything else', () => {
+    expect(ok({ date: '18/10/2026' })).toBe('Pick a date and a time.');
+    expect(ok({ time: '' })).toBe('Pick a date and a time.');
   });
 });

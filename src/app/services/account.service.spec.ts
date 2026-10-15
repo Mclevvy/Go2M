@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { chunk, RESTAURANT_SUBS, reviewDeletePaths, USER_SUBS } from './account.service';
+import { MyReservationRef } from '../models/place.model';
+import {
+  chunk, reservationDeletePaths, RESTAURANT_SUBS, reviewDeletePaths, USER_SUBS,
+} from './account.service';
 
 describe('USER_SUBS', () => {
   it('covers every personal collection the app writes, including the review pointers', () => {
     expect([...USER_SUBS]).toEqual([
-      'favorites', 'dishFavorites', 'history', 'searches', 'myReviews', 'notifications',
+      'favorites', 'dishFavorites', 'history', 'searches', 'myReviews', 'myReservations', 'notifications',
     ]);
   });
 
@@ -27,9 +30,9 @@ describe('RESTAURANT_SUBS', () => {
     expect([...RESTAURANT_SUBS]).not.toContain('stats/days');
   });
 
-  it('clears the owner content and both counters', () => {
+  it('clears the owner content, the bookings and both counters', () => {
     expect([...RESTAURANT_SUBS].sort()).toEqual(
-      ['menu', 'promotions', 'reviews', 'stats/saves', 'statsDays'],
+      ['menu', 'promotions', 'reservations', 'reviews', 'stats/saves', 'statsDays'],
     );
   });
 });
@@ -46,6 +49,29 @@ describe('reviewDeletePaths', () => {
 
   it('addresses the review under the restaurant, never under the customer', () => {
     expect(reviewDeletePaths('r1', 'u1')[1].startsWith('restaurants/r1/')).toBe(true);
+  });
+});
+
+describe('reservationDeletePaths', () => {
+  const ref = (restaurantId: string): MyReservationRef => ({
+    restaurantId, restaurantName: restaurantId, partySize: 2, slotStart: 1, slotEnd: 2,
+    status: 'pending', createdAt: 1, updatedAt: 1,
+  });
+
+  it('points at each restaurant copy before the caller pointer', () => {
+    expect(reservationDeletePaths('u1', [ref('r1'), ref('r2')])).toEqual([
+      ['restaurants/r1/reservations/u1_1', 'users/u1/myReservations/u1_1'],
+      ['restaurants/r2/reservations/u1_1', 'users/u1/myReservations/u1_1'],
+    ]);
+  });
+
+  it('returns nothing when the customer booked nowhere', () => {
+    expect(reservationDeletePaths('u1', [])).toEqual([]);
+  });
+
+  it('is listed in both purge lists, or one side of the dual write survives', () => {
+    expect(USER_SUBS).toContain('myReservations');
+    expect(RESTAURANT_SUBS).toContain('reservations');
   });
 });
 
