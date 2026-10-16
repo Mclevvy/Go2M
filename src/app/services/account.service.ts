@@ -84,6 +84,11 @@ export class AccountService {
   async clearUserData() {
     const uid = this.authService.user()?.uid;
     if (!uid) throw new Error('Not signed in.');
+    // The rules refuse to delete a pointer while its restaurant copy still exists, so
+    // the dual write is withdrawn first, exactly as deleteAccount does it: otherwise
+    // the myReservations batch is rejected and every collection after it - the
+    // notification box included - survives a "clear all data" that looked successful.
+    await this.withdrawCustomerReservations(uid);
     for (const name of USER_SUBS) {
       await this.wipeDocs(await getDocs(collection(db, 'users', uid, name)));
     }

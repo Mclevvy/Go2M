@@ -1,8 +1,44 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
 import { MyReservationRef } from '../models/place.model';
 import {
   chunk, reservationDeletePaths, RESTAURANT_SUBS, reviewDeletePaths, USER_SUBS,
 } from './account.service';
+
+// A flat Firestore double that also enforces the belt clause the rules carry on a
+// pointer delete (firestore.rules:214-215): a myReservations pointer may not go while
+// its restaurant copy is still there. Without it this spec would pass on the old,
+// broken order.
+const fs = vi.hoisted(() => {
+  const store = new Map<string, any>();
+  const erase = (path: string) => {
+    const id = path.slice(path.lastIndexOf('/') + 1);
+    const restaurantId = store.get(path)?.restaurantId;
+    if (path.includes('/myReservations/') && store.has(`restaurants/${restaurantId}/reservations/${id}`)) {
+      throw new Error(`permission-denied: ${path}`);
+    }
+    store.delete(path);
+  };
+  return { store, erase };
+});
+
+vi.mock('firebase/firestore', () => ({
+  getFirestore: () => ({}), // src/app/firebase.ts calls it once at import
+  collection: (_db: unknown, ...p: string[]) => p.join('/'),
+  doc: (_db: unknown, ...p: string[]) => p.join('/'),
+  query: (c: string) => c,
+  where: () => ({}),
+  getDocs: async (path: string) => ({
+    docs: [...fs.store.entries()]
+      .filter(([k]) => k.startsWith(`${path}/`))
+      .map(([k, v]) => ({ id: k.slice(path.length + 1), ref: k, data: () => v })),
+  }),
+  deleteDoc: async (path: string) => fs.erase(path),
+  writeBatch: () => {
+    const refs: string[] = [];
+    return { delete: (r: string) => void refs.push(r), commit: async () => refs.forEach(fs.erase) };
+  },
+}));
 
 describe('USER_SUBS', () => {
   it('covers every personal collection the app writes, including the review pointers', () => {
@@ -80,6 +116,45 @@ describe('reservationDeletePaths', () => {
   it('is listed in both purge lists, or one side of the dual write survives', () => {
     expect(USER_SUBS).toContain('myReservations');
     expect(RESTAURANT_SUBS).toContain('reservations');
+  });
+});
+
+describe('AccountService.clearUserData', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    fs.store.clear();
+  });
+
+  // `ng test` runs specs non-isolated, so a spec loaded before this one owns the
+  // cached firebase modules; reset the registry and import the service per test, and
+  // take AuthService from that same fresh graph or the provider token is a stranger.
+  async function newAccountService() {
+    const [{ AccountService }, { AuthService }] = await Promise.all([
+      import('./account.service'),
+      import('./auth.service'),
+    ]);
+    TestBed.configureTestingModule({
+      providers: [{ provide: AuthService, useValue: { user: () => ({ uid: 'u1' }) } }],
+    });
+    return TestBed.inject(AccountService);
+  }
+
+  it('withdraws a live reservation, so the pointer batch is not refused and nothing is stranded', async () => {
+    fs.store.set('users/u1/myReservations/u1_10', {
+      restaurantId: 'r1', restaurantName: 'Adobo House', partySize: 2,
+      slotStart: 10, slotEnd: 100, status: 'pending',
+    });
+    fs.store.set('restaurants/r1/reservations/u1_10', { customerUid: 'u1', status: 'pending' });
+    fs.store.set('users/u1/notifications/n1', { to: 'u1' });
+
+    await (await newAccountService()).clearUserData();
+
+    // Both halves of the dual write are gone, so the reservation cannot outlive the
+    // contact details it holds.
+    expect(fs.store.has('restaurants/r1/reservations/u1_10')).toBe(false);
+    expect(fs.store.has('users/u1/myReservations/u1_10')).toBe(false);
+    // The refused batch used to strand everything after myReservations.
+    expect(fs.store.size).toBe(0);
   });
 });
 
