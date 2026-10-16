@@ -467,10 +467,10 @@
         </div>
       </div>
 
-      <ion-input label="Phone or email" labelPlacement="floating" fill="outline" maxlength="120"
+      <ion-input label="Phone or email" labelPlacement="stacked" fill="outline" maxlength="120"
                  [ngModel]="reserve().contact" (ngModelChange)="patchReserve({ contact: $event })"></ion-input>
 
-      <ion-textarea label="Note (optional)" labelPlacement="floating" fill="outline" maxlength="500"
+      <ion-textarea label="Note (optional)" labelPlacement="stacked" fill="outline" maxlength="500"
                     [autoGrow]="true"
                     [ngModel]="reserve().note" (ngModelChange)="patchReserve({ note: $event })"></ion-textarea>
 
