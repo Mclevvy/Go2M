@@ -120,18 +120,28 @@ export function initialReservationDraft(contact: string): ReservationDraft {
 
 /**
  * Turns a refused reservation request into something actionable, in the
- * reviewPostError style: a rules refusal names the rules, a dropped connection
- * names the connection.
+ * reviewPostError style: a rules refusal names the situation, a dropped
+ * connection names the connection. Never leaks a Firestore code: a customer
+ * cannot act on "(permission-denied)".
  */
 export function reservePostError(error: unknown): string {
   const code = (error as { code?: string })?.code ?? '';
   if (code === 'permission-denied' || code === 'PERMISSION_DENIED') {
-    return 'The restaurant could not take that request (permission-denied). Check its opening hours and try another slot.';
+    return 'The restaurant could not take that request. It may not accept online requests right now — try another time or contact the restaurant directly.';
   }
   if (code === 'unavailable' || code === 'deadline-exceeded' || code === 'network-request-failed') {
     return 'No connection to the server. Check your network and try again.';
   }
-  return `Could not send your request${code ? ` (${code})` : ''}.`;
+  if (code === 'unauthenticated') {
+    return 'Your session expired. Sign in again to request a table.';
+  }
+  if ((error as Error)?.message === 'PAST_SLOT') {
+    return 'That time already passed. Pick a later slot.';
+  }
+  if ((error as Error)?.message === 'OWN_BOOKING') {
+    return 'You cannot book your own restaurant.';
+  }
+  return 'Could not send your request. Try again in a bit.';
 }
 
 @Component({
@@ -290,6 +300,17 @@ export class PlacePage implements OnInit {
     // flight; the deterministic doc id makes it the same request, so dropping
     // it is correct rather than merely convenient.
     if (this.reserving() || !this.canReserve()) return;
+    // Every reservation rule calls isEnabled(), which does get(users/{uid}). A missing
+    // or unreadable profile doc (or a suspension) fails that lookup, and Firestore reports
+    // it as permission-denied. Say so before the write, the way submitReview does.
+    if (this.auth.needsProfile()) {
+      this.reserveErr.set(PROFILE_UNREADABLE);
+      return;
+    }
+    if (this.auth.disabled()) {
+      this.reserveErr.set('Your account has been suspended, which blocks new requests. Contact support to restore it.');
+      return;
+    }
     const problem = this.reserveProblem();
     if (problem) {
       this.reserveErr.set(problem);

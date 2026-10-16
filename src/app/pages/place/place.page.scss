@@ -159,13 +159,19 @@ ion-content {
   }
 
   .vendor-actions {
+    // Two 44px actions share one row when they fit and stack when they don't:
+    // bare flex:1 let "Get Directions" overflow the card on ~320px screens and
+    // shear Reserve off at the card edge. Same wrap pattern as .write .actions.
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 16px;
 
     ion-button {
       margin: 0;
-      flex: 1;
+      flex: 1 1 140px;
+      min-width: 0;
+      min-height: 44px;
       font-weight: 700;
     }
   }
@@ -459,6 +465,9 @@ ion-content {
   position: fixed;
   inset: 0;
   z-index: 100;
+  // The sheet lives outside ion-content (see template), so inset:0 is the
+  // viewport: this only keeps a tall sheet off the status bar on short screens.
+  padding-top: env(safe-area-inset-top, 0px);
   // Same tab-bar clearance as .dish-detail-overlay: z-index can't win against
   // ion-tabs stacking, so the sheet ends above the bar instead.
   padding-bottom: var(--tab-bottom-space);

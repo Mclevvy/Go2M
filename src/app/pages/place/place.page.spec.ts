@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { PlacePage, initialReservationDraft, reviewPostError, reviewsLoadError } from './place.page';
+import { PlacePage, initialReservationDraft, reservePostError, reviewPostError, reviewsLoadError } from './place.page';
 import { AuthService } from '../../services/auth.service';
 import { AnalyticsService } from '../../services/analytics.service';
 import { LocationService } from '../../services/location.service';
@@ -18,6 +18,9 @@ const authStub = () => ({
   fullName: signal('Ana'),
   displayName: signal('Ana'),
   initials: signal('A'),
+  // submitReserve reads these like submitReview does; healthy default: usable profile.
+  needsProfile: signal(false),
+  disabled: signal(false),
   whenReady: () => Promise.resolve(),
   logout: () => Promise.resolve(),
 });
@@ -88,6 +91,31 @@ describe('reviewPostError', () => {
   it('still surfaces an unknown code rather than hiding it', () => {
     expect(reviewPostError({ code: 'weird-code' })).toContain('weird-code');
     expect(reviewPostError(new Error('boom'))).toContain('Could not post');
+  });
+});
+
+describe('reservePostError', () => {
+  it('maps a rules refusal to friendly copy without leaking the code', () => {
+    const msg = reservePostError({ code: 'permission-denied' });
+    expect(msg).not.toContain('permission-denied');
+    expect(msg).not.toContain('(');
+    expect(msg).toContain('request');
+  });
+
+  it('names a lost connection or an expired session without codes', () => {
+    expect(reservePostError({ code: 'unavailable' })).toContain('connection');
+    expect(reservePostError({ code: 'unauthenticated' })).toContain('Sign in');
+  });
+
+  it('maps client-side slot failures to the fix instead of a generic failure', () => {
+    expect(reservePostError(new Error('PAST_SLOT'))).toContain('later slot');
+    expect(reservePostError(new Error('OWN_BOOKING'))).toContain('own restaurant');
+  });
+
+  it('never surfaces a raw code for unknown failures', () => {
+    const msg = reservePostError({ code: 'weird-code' });
+    expect(msg).not.toContain('weird-code');
+    expect(msg).toContain('Could not send');
   });
 });
 
@@ -458,6 +486,9 @@ describe('PlacePage reservation sheet', () => {
     await p.submitReserve();
     expect(p.reserveOk()).toBe('');
     expect(p.reserveErr()).not.toBe('');
+    // A customer cannot act on a Firestore code, so it must not leak into the copy.
+    expect(p.reserveErr()).not.toContain('permission-denied');
+    expect(p.reserveErr()).not.toContain('(');
   });
 
   it('leaves the sheet open showing the confirmation after a successful submit', async () => {
