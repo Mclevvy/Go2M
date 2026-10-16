@@ -235,10 +235,15 @@ export class PlacePage implements OnInit {
     return !!id && !!uid && id === uid;
   });
   /**
-   * Restaurant accounts never save — places or dishes. Customers and
-   * signed-out visitors keep every heart; the template hides (not disables).
+   * Restaurant accounts never save — places or dishes. Unknown role
+   * (signed-in, profile loading) hides until it resolves; signed-out keeps
+   * every heart and the template hides (not disables).
    */
-  readonly canSave = computed(() => this.auth.role() !== 'restaurant');
+  readonly canSave = computed(() => {
+    const role = this.auth.role();
+    if (role) return role !== 'restaurant';
+    return !this.auth.user();
+  });
   readonly reviewMsg = signal('');
   readonly reviewErr = signal('');
   /**

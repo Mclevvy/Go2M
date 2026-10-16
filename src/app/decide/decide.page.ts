@@ -6,11 +6,12 @@ import {
   IonTitle, IonToolbar, IonToggle, IonItem, IonLabel,
 } from '@ionic/angular';import { addIcons } from 'ionicons';
 import {
-  arrowBackOutline, arrowForwardOutline, beerOutline, cafeOutline, diceOutline, eggOutline,
-  fastFoodOutline, fishOutline, flameOutline, heart, heartOutline, iceCreamOutline, leafOutline,
-  locationOutline, nutritionOutline, pizzaOutline, restaurantOutline, star, starOutline,
+  arrowBackOutline, arrowForwardOutline, cafeOutline, diceOutline,
+  fastFoodOutline, fishOutline, heart, heartOutline, iceCreamOutline, leafOutline,
+  locationOutline, pizzaOutline, restaurantOutline, star, starOutline,
 } from 'ionicons/icons';
-import { CRAVINGS, CRAVING_ICON, UserPreferences } from '../models/place.model';
+import { CRAVINGS, CRAVING_ICON, Coords, UserPreferences } from '../models/place.model';
+import { FOOD_ICONS } from '../icons/food.icons';
 import { LoaderComponent } from '../components/loader/loader.component';
 import { LocationService } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
@@ -23,7 +24,18 @@ const BUDGETS = [
   { value: 2, label: '₱₱ Mid-range' },
   { value: 3, label: '₱₱₱ Premium' },
 ];
-const DISTANCES = [1, 3, 5, 10, 25];
+const DISTANCES = [1, 3, 5, 10, 20, 30];
+
+/** Human label for a fix; tolerates Coords before accuracy/fallback land. */
+export function formatLocationLabel(c: Coords): string {
+  const base = `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`;
+  if ((c as { fallback?: unknown }).fallback === true) return `${base} (default area)`;
+  const accuracy = (c as { accuracy?: unknown }).accuracy;
+  if (typeof accuracy === 'number' && Number.isFinite(accuracy)) {
+    return `${base} (±${Math.round(accuracy)}m)`;
+  }
+  return base;
+}
 
 @Component({
   selector: 'app-decide',
@@ -61,14 +73,18 @@ export class DecidePage {
   });
   readonly round = Math.round;
 
-  /** Restaurant accounts never save; customers and signed-out visitors do. */
-  readonly canSave = computed(() => this.auth.role() !== 'restaurant');
+  /** Restaurant accounts never save; unknown role (signed-in, profile loading) hides until it resolves. */
+  readonly canSave = computed(() => {
+    const role = this.auth.role();
+    if (role) return role !== 'restaurant';
+    return !this.auth.user();
+  });
 
   constructor() {
-    addIcons({
-      arrowBackOutline, arrowForwardOutline, beerOutline, cafeOutline, diceOutline, eggOutline,
-      fastFoodOutline, fishOutline, flameOutline, heart, heartOutline, iceCreamOutline, leafOutline,
-      locationOutline, nutritionOutline, pizzaOutline, restaurantOutline, star, starOutline,
+    addIcons({ ...FOOD_ICONS,
+      arrowBackOutline, arrowForwardOutline, cafeOutline, diceOutline,
+      fastFoodOutline, fishOutline, heart, heartOutline, iceCreamOutline, leafOutline,
+      locationOutline, pizzaOutline, restaurantOutline, star, starOutline,
     });
   }
 
@@ -88,7 +104,7 @@ export class DecidePage {
   ionViewWillEnter() {
     if (!this.locationLabel() || this.locationLabel() === 'Locating…') {
       this.location.getPosition()
-        .then(p => this.locationLabel.set(`${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`))
+        .then(p => this.locationLabel.set(formatLocationLabel(p)))
         .catch(() => this.locationLabel.set('Location unavailable — using your last known area'));
     }
   }
@@ -177,6 +193,7 @@ export class DecidePage {
       // so 5 means 5m otherwise and no Preferences segment matches it.
       maxDistance: a.maxDistance * 1000,
       onboarded: this.userData.preferences().onboarded,
+      decideCompleted: true,
     });
     await this.router.navigateByUrl('/tabs/discover', { replaceUrl: true });
   }

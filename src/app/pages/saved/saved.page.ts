@@ -34,8 +34,12 @@ export class SavedPage implements OnInit {
   private route = inject(ActivatedRoute);
   readonly view = signal<ViewKey>('favorites');
   readonly formatDistance = formatDistance;
-  /** Restaurant accounts don't save, so the favorites/dishes views show a notice. */
-  readonly isOwner = computed(() => this.auth.role() === 'restaurant');
+  /** Restaurant + unknown role (signed-in, profile loading) hide favorites/dishes until role resolves. */
+  readonly isOwner = computed(() => {
+    const role = this.auth.role();
+    if (role) return role === 'restaurant';
+    return !!this.auth.user();
+  });
 
   /** The customer's bookings, earliest slot first. */
   readonly reservations = computed(() => this.userData.myReservations());

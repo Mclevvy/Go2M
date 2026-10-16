@@ -412,11 +412,18 @@ describe('PlacePage save gating', () => {
 
   const page = () => TestBed.createComponent(PlacePage).componentInstance;
   const roleOf = () => TestBed.inject(AuthService).role as { set: (r: any) => void };
+  const userOf = () => TestBed.inject(AuthService).user as { set: (u: any) => void };
 
   it('lets customers and signed-out visitors save', () => {
     expect(page().canSave()).toBe(true);
+    userOf().set(null);
     roleOf().set(null);
     expect(page().canSave()).toBe(true);
+  });
+
+  it('hides save affordances while a signed-in role is still loading', () => {
+    roleOf().set(null);
+    expect(page().canSave()).toBe(false);
   });
 
   it('blocks saves for restaurant accounts', () => {
