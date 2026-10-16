@@ -15,7 +15,10 @@
     {
       "collectionGroup": "reviews",
       "fieldPath": "createdAt",
-      "order": "DESCENDING"
+      "indexes": [
+        { "queryScope": "COLLECTION", "order": "ASCENDING" },
+        { "queryScope": "COLLECTION", "order": "DESCENDING" }
+      ]
     }
   ]
 }
