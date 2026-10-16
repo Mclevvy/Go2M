@@ -1,0 +1,4 @@
+# Local Worker secrets (FCM_SERVICE_ACCOUNT_JSON, FCM_PROJECT_ID) and wrangler state.
+.dev.vars
+.wrangler/
+node_modules/
