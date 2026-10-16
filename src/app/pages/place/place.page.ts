@@ -311,7 +311,8 @@ export class PlacePage implements OnInit {
       });
       this.reserveErr.set('');
       this.reserveOk.set('Request sent. The restaurant will confirm.');
-      this.closeReserve();
+      // The sheet stays open so the confirmation above is actually seen; it
+      // closes through its own close button, and openReserve clears the line.
     } catch (e) {
       this.reserveOk.set('');
       this.reserveErr.set(reservePostError(e));

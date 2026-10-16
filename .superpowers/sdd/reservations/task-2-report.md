@@ -129,3 +129,30 @@ cancelled."; Account → My Reservations deep-links to `?view=reservations`.
   `reserveProblem` at submit time + `reservationPayload` PAST_SLOT + rules `slotStart >= request.time`.
 - Not verified: visual screenshot (no device/browser harness in scope), real-Firestore round trip,
   Task 3 owner panel (out of scope).
+
+## 7. Fix round 1/5 (2026-10-16) — review findings F1 + F2
+
+- **F1 (success confirmation never seen).** `submitReserve` no longer calls `closeReserve()` on the success
+  path (`place.page.ts`): the sheet stays open showing `.ok`, closes via its own close button, and the next
+  `openReserve()` clears the line (it already reset `reserveErr`/`reserveOk`). Per ruling, not relitigated.
+- **F1 covering spec.** New test `leaves the sheet open showing the confirmation after a successful
+  submit` (`place.page.spec.ts`): asserts `reserveOk()` contains 'Request sent', `reserveOpen()` is still
+  true, AND `.reserve-content .ok` renders that text after `detectChanges()`. Two setup lessons, both
+  reused from existing tests rather than invented: the sheet sits behind the `loading()` gate, so the test
+  calls `await p.ngOnInit()` first (the `review list loading` pattern), and the place stub is the existing
+  `staleAggregatePlace({ reservationEnabled: true })` because the full template needs `tags.join` etc.
+- **F2 (date bombs).** `2027-01-15` → `plusDays(91)` (window-refusal test), both `2026-10-19` → `plusDays(3)`
+  (double-submit, refusal tests), via a local `dateKey`/`plusDays` helper in the sheet describe block.
+  Worst-case arithmetic holds: +91d at 18:00 is always > now+90d; +3d at 18:00 is always future and
+  in-window. The permanently-past `2026-10-14` guard test is untouched (stable by construction).
+- Verification: place spec **44/44 pass** (43 + 1 new), saved spec **7/7 pass**, `ng build` succeeds
+  (same single 14kb component-style warning, no error). New stderr noise this round: `IntersectionObserver
+  is not defined` from `ion-datetime` in jsdom — stderr-only, non-failing, same class as the pre-existing
+  canvas noise.
+- **Left for a ruling (NOT fixed — out of the 2-item scope):** `place.page.spec.ts` closed-day test still
+  hardcodes `2026-10-18` (a Sunday). Once that slot passes, `reservationProblem` returns `past` instead of
+  `closed` and the test goes red the same way F2 describes. It needs a "next Sunday/Monday" derivation,
+  which the round-1 ruling did not specify — flagging for round 2 rather than freelancing the date logic.
+- Files changed this round: `src/app/pages/place/place.page.ts` (drop success-path `closeReserve()` +
+  why-comment), `src/app/pages/place/place.page.spec.ts` (date helper, 3 derived dates, 1 new test).
+  No Task 1/3 files, no minors, no unrelated hunks touched.

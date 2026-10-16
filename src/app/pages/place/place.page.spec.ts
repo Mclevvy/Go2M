@@ -376,6 +376,14 @@ describe('PlacePage reservation sheet', () => {
 
   const page = () => TestBed.createComponent(PlacePage).componentInstance;
 
+  const dateKey = (ms: number) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  // Derived from today, never hardcoded: a fixed future date ages into a past
+  // slot or out of the 90-day window and the suite goes red on its own.
+  const plusDays = (n: number) => dateKey(Date.now() + n * 86_400_000);
+
   it('starts on a bookable default: tomorrow, 18:00, two people, contact prefilled', () => {
     const d = initialReservationDraft('ana@example.com');
     expect(d.time).toBe('18:00');
@@ -392,7 +400,7 @@ describe('PlacePage reservation sheet', () => {
 
   it('blocks a day more than 90 days out', () => {
     const p = page();
-    p.reserve.set({ date: '2027-01-15', time: '18:00', partySize: 2, contact: '09', note: '' });
+    p.reserve.set({ date: plusDays(91), time: '18:00', partySize: 2, contact: '09', note: '' });
     expect(p.reserveProblem()).toContain('90');
   });
 
@@ -430,7 +438,7 @@ describe('PlacePage reservation sheet', () => {
     await configure({ create: () => { calls++; return new Promise(() => {}); } });
     const p = TestBed.createComponent(PlacePage).componentInstance;
     p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
-    p.reserve.set({ date: '2026-10-19', time: '18:00', partySize: 2, contact: '09', note: '' });
+    p.reserve.set({ date: plusDays(3), time: '18:00', partySize: 2, contact: '09', note: '' });
     void p.submitReserve();
     await p.submitReserve();
     expect(calls).toBe(1);
@@ -440,9 +448,23 @@ describe('PlacePage reservation sheet', () => {
     await configure({ create: () => Promise.reject({ code: 'permission-denied' }) });
     const p = TestBed.createComponent(PlacePage).componentInstance;
     p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
-    p.reserve.set({ date: '2026-10-19', time: '18:00', partySize: 2, contact: '09', note: '' });
+    p.reserve.set({ date: plusDays(3), time: '18:00', partySize: 2, contact: '09', note: '' });
     await p.submitReserve();
     expect(p.reserveOk()).toBe('');
     expect(p.reserveErr()).not.toBe('');
+  });
+
+  it('leaves the sheet open showing the confirmation after a successful submit', async () => {
+    const fixture = TestBed.createComponent(PlacePage);
+    const p = fixture.componentInstance;
+    await p.ngOnInit();
+    p.place.set(staleAggregatePlace({ reservationEnabled: true }) as any);
+    p.reserve.set({ date: plusDays(3), time: '18:00', partySize: 2, contact: '09', note: '' });
+    p.reserveOpen.set(true);
+    await p.submitReserve();
+    expect(p.reserveOk()).toContain('Request sent');
+    expect(p.reserveOpen()).toBe(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.reserve-content .ok')?.textContent).toContain('Request sent');
   });
 });
