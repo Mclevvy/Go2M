@@ -409,11 +409,16 @@
 
         <div class="dish-actions row">
           <ion-button expand="block" class="grow" [fill]="isDishFavorite(dish) ? 'solid' : 'outline'"
+                      [disabled]="isOwnListing()"
+                      [attr.title]="isOwnListing() ? 'You cannot save dishes from your own restaurant' : null"
                       (click)="toggleDishFavorite(dish)">
             <ion-icon slot="start" [name]="isDishFavorite(dish) ? 'heart' : 'heart-outline'"></ion-icon>
             {{ isDishFavorite(dish) ? 'Saved' : 'Save' }}
           </ion-button>
         </div>
+        @if (isOwnListing()) {
+          <p class="dish-note">You own this restaurant, so saving dishes is disabled.</p>
+        }
         <p class="dish-note">Dish reviews were replaced by one review of your whole visit.</p>
       </div>
     </div>
