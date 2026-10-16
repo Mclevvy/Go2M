@@ -1,4 +1,4 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import {
   checkActionCode, confirmPasswordReset, createUserWithEmailAndPassword, EmailAuthProvider,
   onAuthStateChanged, reauthenticateWithCredential, reload, sendPasswordResetEmail,
@@ -7,6 +7,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { Role } from '../models/place.model';
+import { PushService } from './push.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -24,6 +25,10 @@ export class AuthService {
   readonly initials = computed(() => this.displayName().charAt(0).toUpperCase());
 
   private ready: Promise<void>;
+
+  // PushService injects nothing, so AuthService -> PushService is one-way and
+  // cannot cycle (NotificationService -> AuthService -> PushService).
+  private push = inject(PushService);
 
   constructor() {
     this.ready = new Promise<void>(resolve => {
@@ -69,12 +74,16 @@ export class AuthService {
         // guard, and every isEnabled() write fails as permission-denied.
         this.needsProfile.set(true); // missing doc, or doc with no usable role
       }
+      // Best-effort device registration on every sign-in: denied stays
+      // bell-only for the session, failure warns once inside PushService.
+      void this.push.register(uid);
       return valid;
     } catch (e) {
       // Offline or rules blocked the read. Keep the user signed in and offer to repair.
       this.needsProfile.set(true);
       this.disabled.set(false);
       console.warn('[auth] could not read users/' + uid, e);
+      void this.push.register(uid);
       return null;
     }
   }
@@ -113,6 +122,18 @@ export class AuthService {
   async login(email: string, password: string): Promise<Role | null> {
     const cred = await signInWithEmailAndPassword(auth, email, password);
     return this.loadProfile(cred.user.uid);
+  }
+
+  /**
+   * Fresh Firebase ID token for Worker calls. Null when signed out or the
+   * refresh fails — callers skip the push, never the inbox write.
+   */
+  async getIdToken(): Promise<string | null> {
+    try {
+      return (await this.user()?.getIdToken()) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Sends the Firebase reset email. Safe to call when the address does not exist. */
@@ -163,7 +184,10 @@ export class AuthService {
   }
 
   async logout() {
+    const uid = this.user()?.uid;
     await signOut(auth);
+    // Drop this device's doc so the next account never inherits its pushes.
+    if (uid) void this.push.logout(uid);
     this.role.set(null);
     this.fullName.set('');
     this.needsProfile.set(false);

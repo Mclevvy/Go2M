@@ -7,13 +7,17 @@ const fs = vi.hoisted(() => ({
   clock: 0,
 }));
 
-vi.mock('firebase/firestore', () => ({
-  getFirestore: () => ({}), // src/app/firebase.ts calls it once at import
-  doc: (_db: unknown, ...p: string[]) => p.join('/'),
+vi.mock('firebase/firestore', async importOriginal => {
+  // Real SDK underneath so ../firebase keeps a real db (see account.service.spec.ts).
+  const actual = await importOriginal<typeof import('firebase/firestore')>();
+  return {
+    ...actual,
+    doc: (_db: unknown, ...p: string[]) => p.join('/'),
   serverTimestamp: () => ++fs.clock,
   setDoc: async (path: string, data: any) => void fs.store.set(path, data),
   deleteDoc: async (path: string) => void fs.store.delete(path),
-}));
+  };
+});
 
 const plugin = vi.hoisted(() => ({
   isNative: true,

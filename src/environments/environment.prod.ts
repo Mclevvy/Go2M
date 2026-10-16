@@ -12,4 +12,7 @@ export const environment = {
     publishableKey: 'sb_publishable_ObauBXhMh4m-WEMeY1hiEQ_y1DNQFVS',
     bucket: 'go2m-photos',
   },
+  // Same contract as environment.ts: HUMAN inserts the real Worker URL after
+  // the Task 2 staging deploy.
+  pushWorkerUrl: '',
 };

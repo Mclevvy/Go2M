@@ -1,9 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { MyReservationRef } from '../models/place.model';
-import {
-  chunk, reservationDeletePaths, RESTAURANT_SUBS, reviewDeletePaths, USER_SUBS,
-} from './account.service';
 
 // A flat Firestore double that also enforces the belt clause the rules carry on a
 // pointer delete (firestore.rules:214-215): a myReservations pointer may not go while
@@ -22,9 +19,16 @@ const fs = vi.hoisted(() => {
   return { store, erase };
 });
 
-vi.mock('firebase/firestore', () => ({
-  getFirestore: () => ({}), // src/app/firebase.ts calls it once at import
-  collection: (_db: unknown, ...p: string[]) => p.join('/'),
+vi.mock('firebase/firestore', async importOriginal => {
+  // Real SDK underneath so ../firebase keeps a real db in the shared registry:
+  // a getFirestore stub here would cache a fake db and break specs that use the
+  // real doc() (order-dependent FirebaseError), and omitting it breaks every
+  // file that evaluates firebase.ts (missing export). Only the string-path
+  // call shapes this suite asserts on are replaced.
+  const actual = await importOriginal<typeof import('firebase/firestore')>();
+  return {
+    ...actual,
+    collection: (_db: unknown, ...p: string[]) => p.join('/'),
   doc: (_db: unknown, ...p: string[]) => p.join('/'),
   query: (c: string) => c,
   where: () => ({}),
@@ -37,8 +41,24 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: () => {
     const refs: string[] = [];
     return { delete: (r: string) => void refs.push(r), commit: async () => refs.forEach(fs.erase) };
-  },
-}));
+  }
+}});
+
+// The pure path builders and sublists below never touch Firestore, so one
+// import in beforeAll serves every sync test, and keeping the service module
+// out of the static imports keeps the async mock above from tripping a
+// circular-init TDZ while the module graph loads.
+type Svc = typeof import('./account.service');
+let chunk!: Svc['chunk'];
+let reservationDeletePaths!: Svc['reservationDeletePaths'];
+let reviewDeletePaths!: Svc['reviewDeletePaths'];
+let USER_SUBS!: Svc['USER_SUBS'];
+let RESTAURANT_SUBS!: Svc['RESTAURANT_SUBS'];
+
+beforeAll(async () => {
+  ({ chunk, reservationDeletePaths, reviewDeletePaths, USER_SUBS, RESTAURANT_SUBS } =
+    await import('./account.service'));
+});
 
 describe('USER_SUBS', () => {
   it('covers every personal collection the app writes, including the review pointers', () => {

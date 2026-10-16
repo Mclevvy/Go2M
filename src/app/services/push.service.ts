@@ -9,6 +9,15 @@ import { db } from '../firebase';
 const REGISTRATION_TIMEOUT_MS = 15_000;
 
 /**
+ * Why the app asks for notifications, shown ahead of the Android 13+ system
+ * prompt so the ask never lands cold: what you get, and that the inbox bell
+ * keeps everything either way.
+ */
+export const PUSH_PERMISSION_RATIONALE =
+  'Get a heads-up for reservations, replies and fresh promos. ' +
+  'Everything still lands in your inbox bell if you skip.';
+
+/**
  * FCM device tokens for the current user, stored at users/{uid}/devices/{token}.
  *
  * The bell (users/{uid}/notifications) carries every notification either way, so
@@ -25,13 +34,19 @@ export class PushService {
 
   constructor() {
     // The plugin reports first registration and token rotation through the same
-    // listener, so one listener serves both.
-    PushNotifications.addListener('registration', ({ value }) => {
-      const rotated = this.token !== null && this.token !== value;
-      this.token = value;
-      this.waiters.splice(0).forEach(resolve => resolve(value));
-      if (rotated && this.uid) void this.refresh(value, this.uid);
-    });
+    // listener, so one listener serves both. The web stub rejects (and some
+    // runtimes throw): the bell carries everything there, so never fail loudly.
+    try {
+      const registered = PushNotifications.addListener('registration', ({ value }) => {
+        const rotated = this.token !== null && this.token !== value;
+        this.token = value;
+        this.waiters.splice(0).forEach(resolve => resolve(value));
+        if (rotated && this.uid) void this.refresh(value, this.uid);
+      });
+      registered.catch(() => {});
+    } catch {
+      /* Non-native runtime without the plugin: bell-only. */
+    }
   }
 
   /** Prompt once (Android 13+), then store the token the plugin hands over. */

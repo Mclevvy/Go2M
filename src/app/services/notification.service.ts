@@ -6,6 +6,8 @@ import {
 import { db } from '../firebase';
 import { AppNotification, NotificationKind, docToNotification } from '../models/notification.model';
 import { AuthService } from './auth.service';
+import { PushService } from './push.service';
+import { environment } from '../../environments/environment';
 
 const LIMIT = 40;
 
@@ -22,6 +24,7 @@ export class NotificationService {
   readonly loading = signal(false);
 
   private auth = inject(AuthService);
+  private push = inject(PushService);
 
   readonly unreadCount = computed(() => this.items().filter(n => !n.read).length);
 
@@ -63,7 +66,37 @@ export class NotificationService {
       });
     } catch (e) {
       console.warn('[notifications] could not notify', recipientId, e);
+      return;
     }
+    // The Worker 400s without the inbox doc above, so the POST always follows
+    // the write — and a failed push never fails the write or touches the UI.
+    try {
+      this.pushDelivery(recipientId, kind, title, body, link).catch((e: any) => {
+        console.warn('[push] delivery failed', e?.code ?? e?.status ?? 'unknown');
+      });
+    } catch (e: any) {
+      console.warn('[push] delivery failed', e?.code ?? 'unknown');
+    }
+  }
+
+  /**
+   * Best-effort push after the inbox write. Never awaited by notify(); every
+   * failure lands in the .catch above as a code/status only — never a token,
+   * title, body or recipient.
+   */
+  private async pushDelivery(
+    recipientId: string, kind: NotificationKind, title: string, body: string, link: string,
+  ): Promise<void> {
+    const base = environment.pushWorkerUrl;
+    if (!base || this.push.bellOnly()) return;
+    const idToken = await this.auth.getIdToken();
+    if (!idToken) return;
+    const res = await fetch(`${base}/push`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: recipientId, kind, title, body, link }),
+    });
+    if (!res.ok) throw { code: `push_http_${res.status}` };
   }
 
   async markRead(id: string) {

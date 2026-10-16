@@ -1,17 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { DEFAULT_SLOT_MINUTES, reservationDocId } from '../models/place.model';
-import {
-  ReservationInput, reservationPayload, reservationPointerPayload, reservationTransitionError,
-} from './reservation.service';
+import type { ReservationInput } from './reservation.service';
 
 // In-memory Firestore for listMine, in the account.service.spec.ts style: paths
 // are strings, reads filter by collection prefix, and failReads refuses them.
 const fs = vi.hoisted(() => ({ store: new Map<string, any>(), failReads: false }));
 
-vi.mock('firebase/firestore', () => ({
-  getFirestore: () => ({}), // src/app/firebase.ts calls it once at import
-  collection: (_db: unknown, ...p: string[]) => p.join('/'),
+vi.mock('firebase/firestore', async importOriginal => {
+  // Real SDK underneath so ../firebase keeps a real db in the shared registry
+  // (see account.service.spec.ts). Only the string-path call shapes asserted
+  // below are replaced.
+  const actual = await importOriginal<typeof import('firebase/firestore')>();
+  return {
+    ...actual,
+    collection: (_db: unknown, ...p: string[]) => p.join('/'),
   doc: (_db: unknown, ...p: string[]) => p.join('/'),
   getDoc: async () => ({ exists: () => false }),
   getDocs: async (path: string) => {
@@ -25,7 +28,21 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 1,
   updateDoc: async () => {},
   writeBatch: () => ({ set: () => {}, update: () => {}, delete: () => {}, commit: async () => {} }),
-}));
+  };
+});
+
+// Pure payload builders asserted without any Firestore call: one import in
+// beforeAll serves every sync test, and keeping the service module out of the
+// static imports keeps the async mock above from tripping a circular-init TDZ.
+type Svc = typeof import('./reservation.service');
+let reservationPayload!: Svc['reservationPayload'];
+let reservationPointerPayload!: Svc['reservationPointerPayload'];
+let reservationTransitionError!: Svc['reservationTransitionError'];
+
+beforeAll(async () => {
+  ({ reservationPayload, reservationPointerPayload, reservationTransitionError } =
+    await import('./reservation.service'));
+});
 
 describe('reservationPayload', () => {
   const now = 1_000_000;
