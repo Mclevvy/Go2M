@@ -15,8 +15,9 @@ import {
   starOutline, ticketOutline, timeOutline, trashOutline,
 } from 'ionicons/icons';
 import {
-  CRAVING_ICON, CRAVINGS, Coords, MENU_CATEGORIES, MenuItem, Promotion, Review,
-  REVIEW_REPORT_REASONS, reviewAverages, splitList,
+  CRAVING_ICON, CRAVINGS, Coords, MENU_CATEGORIES, MenuItem, Promotion, Reservation,
+  ReservationStatus, REVIEW_REPORT_REASONS, reservationSlotLabel, reservationStatusLabel,
+  Review, reviewAverages, splitList,
 } from '../../models/place.model';
 import { timeAgo } from '../../models/notification.model';
 import {
@@ -26,6 +27,7 @@ import {
 import { AuthService } from '../../services/auth.service';
 import { LocationService } from '../../services/location.service';
 import { RestaurantService } from '../../services/restaurant.service';
+import { ReservationService } from '../../services/reservation.service';
 import { ReviewReportService } from '../../services/review-report.service';
 import { AnalyticsService, Completeness, DayViews, OwnerStats } from '../../services/analytics.service';
 import { PhotoService, describePhotoUploadError, validateMenuPhoto } from '../../services/photo.service';
@@ -77,6 +79,17 @@ const emptyPeriod = (): OpeningPeriod => ({
   opensAt: '04:00',
   closesAt: '17:00',
 });
+
+/** Which rows a bookings-panel chip shows. Past slots leave Upcoming. */
+function matchesBookingFilter(
+  r: Reservation, filter: 'all' | 'pending' | 'upcoming', now: number,
+): boolean {
+  if (filter === 'pending') return r.status === 'pending';
+  if (filter === 'upcoming') {
+    return (r.status === 'pending' || r.status === 'approved') && r.slotStart >= now;
+  }
+  return true;
+}
 
 @Component({
   selector: 'app-dashboard',
@@ -176,8 +189,37 @@ export class DashboardPage {
   readonly promoErr = signal('');
   readonly addingPromo = signal(false);
 
+  // ---------- bookings ----------
+
+  /** Every request on this listing, earliest slot first; empty on a refused read. */
+  readonly reservations = signal<Reservation[]>([]);
+  /** Absent on the doc means off: no existing listing shows a Reserve button. */
+  readonly reservationEnabled = signal(false);
+  readonly reservationFilter = signal<'all' | 'pending' | 'upcoming'>('all');
+  /** The row a transition is in flight for; its buttons stay disabled meanwhile. */
+  readonly reservationBusy = signal<string | null>(null);
+  readonly reservationErr = signal('');
+  readonly reservationMsg = signal('');
+
+  readonly visibleReservations = computed(() => {
+    const now = Date.now();
+    return [...this.reservations()]
+      .sort((a, b) => a.slotStart - b.slotStart)
+      .filter(r => matchesBookingFilter(r, this.reservationFilter(), now));
+  });
+
+  setReservationFilter(filter: 'all' | 'pending' | 'upcoming') {
+    this.reservationFilter.set(filter);
+  }
+
+  countForFilter(filter: 'all' | 'pending' | 'upcoming'): number {
+    const now = Date.now();
+    return this.reservations().filter(r => matchesBookingFilter(r, filter, now)).length;
+  }
+
   private auth = inject(AuthService);
   private restaurants = inject(RestaurantService);
+  private reservationSvc = inject(ReservationService);
   private reviewReports = inject(ReviewReportService);
   private analytics = inject(AnalyticsService);
   private photos = inject(PhotoService);
@@ -222,23 +264,29 @@ export class DashboardPage {
       const p = await this.restaurants.getById(this.uid);
       if (p) {
         this.hasRestaurant.set(true);
+        this.reservationEnabled.set(p.reservationEnabled === true);
         this.form.set({
           name: p.name, address: p.address, contact: p.contact ?? '',
           description: p.description, priceLevel: p.priceLevel, tags: [...p.tags],
           hours: normalizeOpeningHours(p.hours), logo: p.logo ?? '', coverPhoto: p.coverPhoto ?? '',
           lat: p.lat, lng: p.lng,
         });
-        const [items, reviews, promos, stats] = await Promise.all([
+        const [items, reviews, promos, stats, bookings] = await Promise.all([
           this.restaurants.getMenu(this.uid),
           this.restaurants.getReviews(this.uid).catch(() => [] as Review[]),
           this.restaurants.getPromotions(this.uid).catch(() => [] as Promotion[]),
           this.analytics.stats(this.uid, await this.restaurants.getMenu(this.uid), p).catch(() => null),
+          // A refused read yields an empty list, not an error banner: the panel
+          // is not the owner's main work surface, and a stale ruleset must not
+          // block the whole dashboard.
+          this.reservationSvc.getForRestaurant(this.uid).catch(() => [] as Reservation[]),
         ]);
         this.moderation.set({ status: p.status ?? 'approved', verified: !!p.verified });
         this.menu.set(items);
         this.reviews.set(reviews);
         this.promos.set(promos);
         this.stats.set(stats);
+        this.reservations.set(bookings);
       }
     } catch {
       this.err.set('Could not load your restaurant. Check your connection.');
@@ -609,6 +657,62 @@ export class DashboardPage {
     } catch {
       this.promoErr.set('Could not delete the promotion. Try again.');
     }
+  }
+
+  // ---------- bookings ----------
+
+  async approveReservation(r: Reservation): Promise<void> {
+    await this.settleBooking(r, 'approved', 'Reservation approved.');
+  }
+
+  async declineReservation(r: Reservation): Promise<void> {
+    await this.settleBooking(r, 'declined', 'Reservation declined.');
+  }
+
+  /**
+   * One write path for both owner decisions. Buttons only render on pending
+   * rows, and the guards make a double tap harmless: a late transition never
+   * overwrites a newer status, and the rules refuse it independently.
+   */
+  private async settleBooking(r: Reservation, to: 'approved' | 'declined', okMsg: string) {
+    if (this.reservationBusy() === r.id || r.status !== 'pending') return;
+    this.reservationBusy.set(r.id);
+    this.reservationMsg.set('');
+    this.reservationErr.set('');
+    try {
+      if (to === 'approved') await this.reservationSvc.approve(this.uid, r.id);
+      else await this.reservationSvc.decline(this.uid, r.id);
+      this.reservations.update(list =>
+        list.map(x => (x.id === r.id ? { ...r, status: to, updatedAt: Date.now() } : x)),
+      );
+      this.reservationMsg.set(okMsg);
+    } catch {
+      // The server owns the state machine; a refusal means the booking moved
+      // on, so the copy stays generic rather than naming a transition.
+      this.reservationErr.set('Could not update that reservation. It may already have changed.');
+    } finally {
+      this.reservationBusy.set(null);
+    }
+  }
+
+  async setReservationEnabled(value: boolean): Promise<void> {
+    try {
+      await this.restaurants.setReservationEnabled(this.uid, value);
+      this.reservationEnabled.set(value);
+    } catch {
+      // [checked] is one-way from the signal, so a failed write snaps the
+      // toggle back on the next change detection pass.
+      this.reservationErr.set('Could not save that setting.');
+    }
+  }
+
+  /** The same words the customer reads, so both sides never disagree. */
+  statusLabel(status: ReservationStatus): string {
+    return reservationStatusLabel(status);
+  }
+
+  slotLabel(r: Reservation): string {
+    return reservationSlotLabel(r);
   }
 
   // ---------- reviews ----------

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASPECT_MIN_RATINGS, aspectIsPublic, canReviewListing, clampPartySize, DEFAULT_SLOT_MINUTES,
-  dishFavoriteKey, docToMyReservationRef, docToMyReviewRef, docToPlace, docToReservation,
-  docToReview, docToReviewReport, docToReviewRevision, isOwnReviewDocId,
+  ASPECT_MIN_RATINGS, aspectIsPublic, canCancelReservation, canReviewListing, clampPartySize,
+  DEFAULT_SLOT_MINUTES, dishFavoriteKey, docToMyReservationRef, docToMyReviewRef, docToPlace,
+  docToReservation, docToReview, docToReviewReport, docToReviewRevision, isOwnReviewDocId,
   MAX_PARTY_SIZE, MAX_REVIEW_PHOTOS, MAX_SLOT_MINUTES, photoList, RESERVATION_WINDOW_DAYS,
   ReservationProblemInput, reservationDocId, reservationProblem, reservationSlotEnd,
-  reservationSlotStart, reviewAverages, reviewPhotos, reviewReportId, reviewRevisionId,
-  reviewTagIcon, splitList, Review,
+  reservationSlotLabel, reservationSlotStart, reservationStatusLabel, reviewAverages, reviewPhotos,
+  reviewReportId, reviewRevisionId, reviewTagIcon, splitList, Review,
 } from './place.model';
 
 const review = (over: Partial<Review> = {}): Review => ({
@@ -352,6 +352,30 @@ describe('docToMyReservationRef', () => {
       restaurantId: 'r1', restaurantName: "Juan's Burger", partySize: 2,
       slotStart: 1_000, slotEnd: 541_000, status: 'approved', createdAt: 500, updatedAt: 500,
     });
+  });
+});
+
+describe('shared reservation labels', () => {
+  it('names every status the same way on both sides of a booking', () => {
+    expect([
+      reservationStatusLabel('pending'), reservationStatusLabel('approved'),
+      reservationStatusLabel('declined'), reservationStatusLabel('cancelled'),
+      reservationStatusLabel('completed'),
+    ]).toEqual([
+      'Awaiting confirmation', 'Confirmed', 'Declined', 'Cancelled', 'Completed',
+    ]);
+  });
+
+  it('treats only live bookings as cancellable', () => {
+    expect(canCancelReservation({ status: 'pending' })).toBe(true);
+    expect(canCancelReservation({ status: 'approved' })).toBe(true);
+    expect(canCancelReservation({ status: 'declined' })).toBe(false);
+    expect(canCancelReservation({ status: 'cancelled' })).toBe(false);
+    expect(canCancelReservation({ status: 'completed' })).toBe(false);
+  });
+
+  it('labels a slot with its time and party size', () => {
+    expect(reservationSlotLabel({ slotStart: 1_000, partySize: 2 })).toContain('2 guests');
   });
 });
 

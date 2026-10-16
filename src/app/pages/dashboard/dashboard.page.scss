@@ -386,3 +386,35 @@
   font-weight: 600;
   color: var(--ion-color-medium-shade, #666);
 }
+
+// ---- Owner bookings panel (reuses .star-filters, .label, .edited-badge) ----
+.booking {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(43, 33, 24, 0.07);
+
+  .booking-head {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    font-size: 14px;
+  }
+
+  // The shared pill reads 11px; bookings text stays at the 12px floor.
+  .edited-badge { font-size: 12px; }
+
+  .booking-sub, .booking-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ion-color-medium-shade, #666);
+  }
+}
+
+.booking-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+
+  ion-button { margin-top: 0; min-height: 44px; }
+}

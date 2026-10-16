@@ -666,3 +666,29 @@ export function docToMyReservationRef(id: string, d: any): MyReservationRef {
     updatedAt: toMillis(d.updatedAt ?? d.createdAt),
   };
 }
+
+/**
+ * One wording for a reservation status, shared by the customer's Saved list
+ * and the owner's bookings panel so both sides never disagree on a booking.
+ */
+export function reservationStatusLabel(status: ReservationStatus): string {
+  switch (status) {
+    case 'pending': return 'Awaiting confirmation';
+    case 'approved': return 'Confirmed';
+    case 'declined': return 'Declined';
+    case 'cancelled': return 'Cancelled';
+    case 'completed': return 'Completed';
+  }
+}
+
+/** Only a live booking can be acted on: pending or approved. */
+export function canCancelReservation(r: { status: ReservationStatus }): boolean {
+  return r.status === 'pending' || r.status === 'approved';
+}
+
+/** "Tue, Oct 20, 6:00 PM · 2 guests" — locale-aware, same on both sides. */
+export function reservationSlotLabel(r: { slotStart: number; partySize: number }): string {
+  return `${new Date(r.slotStart).toLocaleString(undefined, {
+    weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+  })} · ${r.partySize} guests`;
+}

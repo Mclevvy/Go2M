@@ -377,6 +377,64 @@
         </ion-button>
       </div>
 
+      <div class="panel" id="section-bookings">
+        <h2>Bookings</h2>
+        <p class="label">Approve or decline table requests. Capacity is your call.</p>
+        <ion-item lines="none">
+          <ion-label>
+            <h3>Accept reservations</h3>
+            <p class="status-line">{{ reservationEnabled() ? 'Reserve button visible' : 'Off' }}</p>
+          </ion-label>
+          <ion-toggle slot="end" [checked]="reservationEnabled()"
+                      (ionChange)="setReservationEnabled($any($event).detail.checked)"
+                      aria-label="Accept reservations"></ion-toggle>
+        </ion-item>
+
+        <div class="star-filters" role="group" aria-label="Filter bookings">
+          <button type="button" class="chip" [class.on]="reservationFilter() === 'all'"
+                  [attr.aria-pressed]="reservationFilter() === 'all'"
+                  (click)="setReservationFilter('all')">All {{ countForFilter('all') }}</button>
+          <button type="button" class="chip" [class.on]="reservationFilter() === 'pending'"
+                  [attr.aria-pressed]="reservationFilter() === 'pending'"
+                  (click)="setReservationFilter('pending')">Pending {{ countForFilter('pending') }}</button>
+          <button type="button" class="chip" [class.on]="reservationFilter() === 'upcoming'"
+                  [attr.aria-pressed]="reservationFilter() === 'upcoming'"
+                  (click)="setReservationFilter('upcoming')">Upcoming {{ countForFilter('upcoming') }}</button>
+        </div>
+
+        @if (reservations().length === 0) {
+          <app-empty message="No reservations yet." detail="Requests from customers will appear here." />
+        } @else if (visibleReservations().length === 0) {
+          <p class="hint">Nothing under this filter.</p>
+        } @else {
+          @for (r of visibleReservations(); track r.id) {
+            <div class="booking">
+              <p class="booking-head">
+                <strong>{{ r.customerName }}</strong>
+                <span class="edited-badge">{{ statusLabel(r.status) }}</span>
+              </p>
+              <p class="booking-sub">{{ slotLabel(r) }} · Party of {{ r.partySize }}</p>
+              <p class="booking-sub">{{ r.contact }}</p>
+              @if (r.note) {
+                <p class="booking-note">“{{ r.note }}”</p>
+              }
+              @if (r.status === 'pending') {
+                <div class="booking-actions">
+                  <ion-button size="small" fill="solid" color="success"
+                              [disabled]="reservationBusy() === r.id"
+                              (click)="approveReservation(r)">Approve</ion-button>
+                  <ion-button size="small" fill="outline" color="medium"
+                              [disabled]="reservationBusy() === r.id"
+                              (click)="declineReservation(r)">Decline</ion-button>
+                </div>
+              }
+            </div>
+          }
+        }
+        @if (reservationErr()) { <p class="error">{{ reservationErr() }}</p> }
+        @if (reservationMsg()) { <p class="ok">{{ reservationMsg() }}</p> }
+      </div>
+
       <div class="panel">
         <h2>Reviews</h2>
         <p class="muted">You can reply and report. You cannot edit or remove a customer's review.</p>

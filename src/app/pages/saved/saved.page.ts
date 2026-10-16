@@ -7,7 +7,7 @@ import {
 import { addIcons } from 'ionicons';
 import { calendarOutline, heartOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
 
-import { MyReservationRef, Place, DishFavorite, ReservationStatus, reservationDocId } from '../../models/place.model';
+import { MyReservationRef, Place, DishFavorite, ReservationStatus, canCancelReservation, reservationDocId, reservationSlotLabel, reservationStatusLabel } from '../../models/place.model';
 import { UserDataService } from '../../services/user-data.service';
 import { AuthService } from '../../services/auth.service';
 import { ReservationService } from '../../services/reservation.service';
@@ -96,24 +96,16 @@ export class SavedPage implements OnInit {
 
   /** Only a live booking can be cancelled: pending or approved. */
   canCancel(r: MyReservationRef): boolean {
-    return r.status === 'pending' || r.status === 'approved';
+    return canCancelReservation(r);
   }
 
   /** The same words the owner reads, so both sides never disagree on a status. */
   statusLabel(status: ReservationStatus): string {
-    switch (status) {
-      case 'pending': return 'Awaiting confirmation';
-      case 'approved': return 'Confirmed';
-      case 'declined': return 'Declined';
-      case 'cancelled': return 'Cancelled';
-      case 'completed': return 'Completed';
-    }
+    return reservationStatusLabel(status);
   }
 
   slotLabel(r: MyReservationRef): string {
-    return `${new Date(r.slotStart).toLocaleString(undefined, {
-      weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
-    })} · ${r.partySize} guests`;
+    return reservationSlotLabel(r);
   }
 
   openCancel(r: MyReservationRef): void {
