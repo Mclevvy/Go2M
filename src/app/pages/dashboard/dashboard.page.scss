@@ -418,3 +418,7 @@
 
   ion-button { margin-top: 0; min-height: 44px; }
 }
+
+// The shared .star-filters rule renders ~28px chips; the bookings panel lifts
+// its own chips to the 44px touch floor without touching the reviews panel.
+#section-bookings .star-filters .chip { min-height: 44px; }

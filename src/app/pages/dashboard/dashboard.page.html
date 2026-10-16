@@ -413,7 +413,7 @@
                 <strong>{{ r.customerName }}</strong>
                 <span class="edited-badge">{{ statusLabel(r.status) }}</span>
               </p>
-              <p class="booking-sub">{{ slotLabel(r) }} · Party of {{ r.partySize }}</p>
+              <p class="booking-sub">{{ slotLabel(r) }}</p>
               <p class="booking-sub">{{ r.contact }}</p>
               @if (r.note) {
                 <p class="booking-note">“{{ r.note }}”</p>

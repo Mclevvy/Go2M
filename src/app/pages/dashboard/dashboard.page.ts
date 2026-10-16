@@ -696,12 +696,14 @@ export class DashboardPage {
   }
 
   async setReservationEnabled(value: boolean): Promise<void> {
+    // Optimistic: [checked] is one-way from the signal, so only an actual
+    // value change pushes the toggle back after a refused write.
+    const prev = this.reservationEnabled();
+    this.reservationEnabled.set(value);
     try {
       await this.restaurants.setReservationEnabled(this.uid, value);
-      this.reservationEnabled.set(value);
     } catch {
-      // [checked] is one-way from the signal, so a failed write snaps the
-      // toggle back on the next change detection pass.
+      this.reservationEnabled.set(prev);
       this.reservationErr.set('Could not save that setting.');
     }
   }

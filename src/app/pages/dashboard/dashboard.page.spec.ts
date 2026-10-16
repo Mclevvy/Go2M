@@ -139,6 +139,16 @@ describe('DashboardPage bookings', () => {
     expect(setEnabled).toHaveBeenCalledWith('owner1', false);
   });
 
+  it('snaps the toggle back to the old value when the write fails', async () => {
+    const setEnabled = vi.fn(() => Promise.reject({ code: 'unavailable' }));
+    const p = await setup(undefined, setEnabled);
+    p.reservationEnabled.set(true);
+    await p.setReservationEnabled(false);
+    expect(setEnabled).toHaveBeenCalledWith('owner1', false);
+    expect(p.reservationEnabled()).toBe(true);
+    expect(p.reservationErr()).not.toBe('');
+  });
+
   it('shows the empty state instead of a blank panel', async () => {
     await setup();
     const fixture = TestBed.createComponent(DashboardPage);
