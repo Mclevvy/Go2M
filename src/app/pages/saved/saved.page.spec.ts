@@ -33,7 +33,7 @@ describe('SavedPage', () => {
       providers: [
         provideRouter([]),
         { provide: UserDataService, useValue: data },
-        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }) } },
+        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }), role: signal<any>(null) } },
         { provide: ReservationService, useValue: { cancel: cancel ?? (() => Promise.resolve()) } },
       ],
     }).compileComponents();
@@ -83,7 +83,7 @@ describe('SavedPage reservations', () => {
       providers: [
         provideRouter([]),
         { provide: UserDataService, useValue: data },
-        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }) } },
+        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }), role: signal<any>(null) } },
         { provide: ReservationService, useValue: { cancel: cancel ?? (() => Promise.resolve()) } },
       ],
     }).compileComponents();
@@ -134,6 +134,49 @@ describe('SavedPage reservations', () => {
     const fixture = await setup(stub());
     const p = fixture.componentInstance;
     p.view.set('reservations');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No reservations yet.');
+  });
+});
+
+describe('SavedPage owner gating', () => {
+  const setup = async (data: ReturnType<typeof stub>) => {
+    await TestBed.configureTestingModule({
+      imports: [SavedPage],
+      providers: [
+        provideRouter([]),
+        { provide: UserDataService, useValue: data },
+        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }), role: signal<any>('restaurant') } },
+        { provide: ReservationService, useValue: { cancel: () => Promise.resolve() } },
+      ],
+    }).compileComponents();
+    return TestBed.createComponent(SavedPage);
+  };
+
+  it('hides favorites content from restaurant accounts', async () => {
+    const data = stub();
+    data.favorites.set([place('a', 'Juan\'s Burger')]);
+    const fixture = await setup(data);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Saving is for customers.');
+    expect(text).not.toContain('Juan\'s Burger');
+  });
+
+  it('hides saved dishes from restaurant accounts', async () => {
+    const data = stub();
+    data.dishFavorites.set([{ key: 'r1_m1', restaurantId: 'r1', restaurantName: 'A', name: 'Adobo' }]);
+    const fixture = await setup(data);
+    fixture.componentInstance.view.set('dishes');
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Saving is for customers.');
+    expect(text).not.toContain('Adobo');
+  });
+
+  it('keeps reservations visible for restaurant accounts', async () => {
+    const fixture = await setup(stub());
+    fixture.componentInstance.view.set('reservations');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No reservations yet.');
   });

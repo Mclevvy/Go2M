@@ -43,7 +43,7 @@ const staleAggregatePlace = (over: any = {}) => ({
   openNow: true, lat: 0, lng: 0, distanceM: 0, rating: 4.9, ratingCount: 4, ...over,
 });
 
-function configure(serviceOverrides: Record<string, unknown> = {}) {
+function configure(serviceOverrides: Record<string, unknown> = {}, userOverrides: Record<string, unknown> = {}) {
   return TestBed.configureTestingModule({
     imports: [PlacePage],
     providers: [
@@ -66,6 +66,7 @@ function configure(serviceOverrides: Record<string, unknown> = {}) {
       // ngOnInit records a view on every loaded listing, so the stub needs it.
       { provide: UserDataService, useValue: {
         isFavorite: () => false, isDishFavorite: () => false, recordView: () => Promise.resolve(),
+        ...userOverrides,
       } },
       { provide: AnalyticsService, useValue: { recordView: () => Promise.resolve() } },
     ],
@@ -403,6 +404,76 @@ describe('PlacePage review list loading', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelectorAll('article.review')).toHaveLength(1);
+  });
+});
+
+describe('PlacePage save gating', () => {
+  beforeEach(async () => { await configure(); });
+
+  const page = () => TestBed.createComponent(PlacePage).componentInstance;
+  const roleOf = () => TestBed.inject(AuthService).role as { set: (r: any) => void };
+
+  it('lets customers and signed-out visitors save', () => {
+    expect(page().canSave()).toBe(true);
+    roleOf().set(null);
+    expect(page().canSave()).toBe(true);
+  });
+
+  it('blocks saves for restaurant accounts', () => {
+    roleOf().set('restaurant');
+    expect(page().canSave()).toBe(false);
+  });
+
+  it('renders the header heart for customers', async () => {
+    await configure();
+    const fixture = TestBed.createComponent(PlacePage);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Save to favorites"]')).not.toBeNull();
+  });
+
+  it('renders no header heart for restaurant accounts', async () => {
+    await configure();
+    roleOf().set('restaurant');
+    const fixture = TestBed.createComponent(PlacePage);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Save to favorites"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[aria-label="Remove from favorites"]')).toBeNull();
+  });
+
+  it('renders the dish save button for customers', async () => {
+    await configure();
+    const fixture = TestBed.createComponent(PlacePage);
+    const p = fixture.componentInstance;
+    p.place.set(staleAggregatePlace() as any);
+    p.selectedDish.set({ id: 'm1', name: 'Adobo', price: 100 } as any);
+    p.loading.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.dish-actions')).not.toBeNull();
+  });
+
+  it('hides the dish save button for restaurant accounts', async () => {
+    await configure();
+    roleOf().set('restaurant');
+    const fixture = TestBed.createComponent(PlacePage);
+    const p = fixture.componentInstance;
+    p.place.set(staleAggregatePlace() as any);
+    p.selectedDish.set({ id: 'm1', name: 'Adobo', price: 100 } as any);
+    p.loading.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.dish-actions')).toBeNull();
+  });
+
+  it('ignores toggles from restaurant accounts', async () => {
+    const toggleFavorite = vi.fn(() => Promise.resolve());
+    const toggleDishFavorite = vi.fn(() => Promise.resolve());
+    await configure({}, { toggleFavorite, toggleDishFavorite });
+    const p = TestBed.createComponent(PlacePage).componentInstance;
+    roleOf().set('restaurant');
+    p.place.set(staleAggregatePlace() as any);
+    p.toggleFavorite();
+    await p.toggleDishFavorite({ id: 'm1' } as any);
+    expect(toggleFavorite).not.toHaveBeenCalled();
+    expect(toggleDishFavorite).not.toHaveBeenCalled();
   });
 });
 

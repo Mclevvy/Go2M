@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
@@ -15,6 +15,7 @@ import { LoaderComponent } from '../components/loader/loader.component';
 import { LocationService } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
 import { UserDataService } from '../services/user-data.service';
+import { AuthService } from '../services/auth.service';
 import { Match, formatKm, rankPlaces } from './decide.util';
 
 const BUDGETS = [
@@ -39,6 +40,7 @@ export class DecidePage {
   private restaurants = inject(RestaurantService);
   private location = inject(LocationService);
   readonly userData = inject(UserDataService);
+  private auth = inject(AuthService);
   private router = inject(Router);
 
   readonly cravings = CRAVINGS;
@@ -58,6 +60,9 @@ export class DecidePage {
     openOnly: true,
   });
   readonly round = Math.round;
+
+  /** Restaurant accounts never save; customers and signed-out visitors do. */
+  readonly canSave = computed(() => this.auth.role() !== 'restaurant');
 
   constructor() {
     addIcons({
@@ -177,6 +182,7 @@ export class DecidePage {
   }
 
   async save(place: Match['place']) {
+    if (!this.canSave()) return;
     await this.userData.toggleFavorite(place);
   }
 

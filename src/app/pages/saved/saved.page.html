@@ -39,7 +39,9 @@
     <p class="notice">{{ userData.error() }}</p>
   }
 
-  @if (!userData.ready()) {
+  @if (isOwner() && (view() === 'favorites' || view() === 'dishes')) {
+    <app-empty message="Saving is for customers." detail="Restaurant accounts can't save places or dishes." />
+  } @else if (!userData.ready()) {
     <app-loader message="Loading your places…" />
   } @else if (view() === 'searches') {    @if (userData.searches().length === 0) {
       <app-empty message="No previous searches yet." detail="Dishes and places you search for will show up here." />

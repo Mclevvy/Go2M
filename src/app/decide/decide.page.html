@@ -105,9 +105,11 @@
             </span>
             @for (r of m.reasons; track r) { <span class="reason">{{ r }}</span> }
           </span>
+          @if (canSave()) {
           <span class="save" (click)="$event.stopPropagation(); save(m.place)" aria-label="Save">
             <ion-icon [name]="userData.isFavorite(m.place.id) ? 'heart' : 'heart-outline'"></ion-icon>
           </span>
+          }
         </button>
       }
 

@@ -234,6 +234,11 @@ export class PlacePage implements OnInit {
     const uid = this.auth.user()?.uid;
     return !!id && !!uid && id === uid;
   });
+  /**
+   * Restaurant accounts never save — places or dishes. Customers and
+   * signed-out visitors keep every heart; the template hides (not disables).
+   */
+  readonly canSave = computed(() => this.auth.role() !== 'restaurant');
   readonly reviewMsg = signal('');
   readonly reviewErr = signal('');
   /**
@@ -471,6 +476,7 @@ export class PlacePage implements OnInit {
   }
 
   toggleFavorite() {
+    if (!this.canSave()) return;
     const p = this.place();
     if (p) void this.userData.toggleFavorite(p);
   }
@@ -744,6 +750,7 @@ export class PlacePage implements OnInit {
   }
 
   async toggleDishFavorite(item: MenuItem) {
+    if (!this.canSave()) return;
     const place = this.place();
     if (!place) return;
     const dish: Omit<DishFavorite, 'key'> = {
