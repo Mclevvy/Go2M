@@ -45,6 +45,22 @@
   -ms-overflow-style: none !important;
 }
 
+/*
+ * The rule above cannot pierce ion-content's shadow root, so the inner
+ * scroll container (part="scroll") kept its native bar — the thin strip on
+ * the Discover page. Hide it there too. No overflow change: scroll, touch
+ * and keyboard scrolling keep working. This also covers the filter-sheet
+ * modal since its scroller is an inner ion-content, not a plain div.
+ */
+ion-content::part(scroll) {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+ion-content::part(scroll)::-webkit-scrollbar {
+  display: none !important;
+}
+
 /**
  * Go2M motion system: subtle entrances, loading shimmer and tap feedback.
  * Durations are short on purpose; everything collapses to instant when the
