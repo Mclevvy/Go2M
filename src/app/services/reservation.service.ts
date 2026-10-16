@@ -185,9 +185,9 @@ export class ReservationService {
     // Past this point the reservation is stored, so a failed mirror or notification
     // must not be reported as "the transition did not happen".
     const pointer = doc(db, 'users', res.customerUid, 'myReservations', resId);
-    await updateDoc(pointer, { status: to, slotStart: res.slotStart, slotEnd: res.slotEnd, updatedAt: serverTimestamp() })
-      .catch(e => console.warn('[reservation] myReservations mirror failed for', resId, e));
-    await this.notifyStatus(restaurantId, res, to);
+    await updateDoc(pointer, { status: to, updatedAt: serverTimestamp() })
+      .catch(e => console.warn('[reservation] myReservations mirror failed for', resId, (e as { code?: string })?.code ?? 'unknown'));
+    await this.notifyStatus(restaurantId, res, to, actor);
   }
 
   /** The owner's bookings, earliest slot first. Empty on refusal; the panel renders its own state. */
@@ -198,13 +198,19 @@ export class ReservationService {
         .map(d => docToReservation(d.id, d.data(), restaurantId))
         .sort((a, b) => a.slotStart - b.slotStart);
     } catch (e) {
-      console.warn('[reservation] could not list reservations for', restaurantId, e);
+      console.warn('[reservation] could not list reservations for', restaurantId, (e as { code?: string })?.code ?? 'unknown');
       return [];
     }
   }
 
-  /** Every transition notifies one side. A failed notification never fails the action. */
-  private async notifyStatus(restaurantId: string, res: Reservation, to: ReservationStatus) {
+  /**
+   * Every transition notifies one side, and a cancellation goes to the side that did
+   * not do it: the owner hears that the customer withdrew, the customer hears that
+   * the owner released the table. Sending both to the owner made the owner's own
+   * cancellation a notification to itself.
+   * A failed notification never fails the action.
+   */
+  private async notifyStatus(restaurantId: string, res: Reservation, to: ReservationStatus, actor: ReservationActor) {
     const link = `/tabs/place/${restaurantId}`;
     const slot = new Date(res.slotStart).toLocaleString(undefined, {
       weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
@@ -212,7 +218,7 @@ export class ReservationService {
     const place = await this.restaurants.getById(restaurantId).catch(() => null);
     const name = place?.name ?? 'The restaurant';
     if (to === 'cancelled') {
-      await this.notify(restaurantId, 'Reservation cancelled',
+      await this.notify(actor === 'owner' ? res.customerUid : restaurantId, 'Reservation cancelled',
         `${res.customerName} cancelled the ${slot} booking.`, link);
       return;
     }
@@ -228,7 +234,7 @@ export class ReservationService {
     try {
       await this.notifications.notify(recipientId, 'reservation', title, body, link);
     } catch (e) {
-      console.warn('[reservation] notification failed for', recipientId, e);
+      console.warn('[reservation] notification failed for', recipientId, (e as { code?: string })?.code ?? 'unknown');
     }
   }
 }

@@ -348,7 +348,8 @@ describe('docToMyReservationRef', () => {
     expect(ref).toEqual({
       // The id names the customer and the slot, so the restaurant comes from the
       // document: reading it from the id would point the cancel at a path that
-      // does not exist.
+      // does not exist. The id itself is carried as read, never rebuilt.
+      id: 'u1_1000',
       restaurantId: 'r1', restaurantName: "Juan's Burger", partySize: 2,
       slotStart: 1_000, slotEnd: 541_000, status: 'approved', createdAt: 500, updatedAt: 500,
     });

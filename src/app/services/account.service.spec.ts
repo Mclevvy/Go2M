@@ -53,9 +53,9 @@ describe('reviewDeletePaths', () => {
 });
 
 describe('reservationDeletePaths', () => {
-  const ref = (restaurantId: string): MyReservationRef => ({
-    restaurantId, restaurantName: restaurantId, partySize: 2, slotStart: 1, slotEnd: 2,
-    status: 'pending', createdAt: 1, updatedAt: 1,
+  const ref = (restaurantId: string, over: Partial<MyReservationRef> = {}): MyReservationRef => ({
+    id: `u1_1`, restaurantId, restaurantName: restaurantId, partySize: 2, slotStart: 1, slotEnd: 2,
+    status: 'pending', createdAt: 1, updatedAt: 1, ...over,
   });
 
   it('points at each restaurant copy before the caller pointer', () => {
@@ -63,6 +63,14 @@ describe('reservationDeletePaths', () => {
       ['restaurants/r1/reservations/u1_1', 'users/u1/myReservations/u1_1'],
       ['restaurants/r2/reservations/u1_1', 'users/u1/myReservations/u1_1'],
     ]);
+  });
+
+  it('deletes the real id, not one rebuilt from the pointer slotStart', () => {
+    // Rebuilding the id from slotStart targets a document that does not exist when
+    // the two ever disagree, and the contact details then survive the account.
+    const [reservation, pointer] = reservationDeletePaths('u1', [ref('r1', { id: 'u1_777', slotStart: 1 })])[0];
+    expect(reservation).toBe('restaurants/r1/reservations/u1_777');
+    expect(pointer).toBe('users/u1/myReservations/u1_777');
   });
 
   it('returns nothing when the customer booked nowhere', () => {

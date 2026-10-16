@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore';
 import { deleteUser, type User } from 'firebase/auth';
 import { db } from '../firebase';
-import { MyReservationRef, docToMyReservationRef, reservationDocId } from '../models/place.model';
+import { MyReservationRef, docToMyReservationRef } from '../models/place.model';
 import { AuthService } from './auth.service';
 import { PhotoService } from './photo.service';
 import { RestaurantService } from './restaurant.service';
@@ -41,15 +41,16 @@ export function reviewDeletePaths(restaurantId: string, uid: string): [string, s
 
 /**
  * The paths one reservation has to be removed from, the restaurant copy first: a
- * half-finished purge must never leave a live reservation whose owner copy is gone.
- * The pointer's document id is the id the customer wrote it under
- * (reservationDocId), so the purge needs no extra field on the pointer.
+ * half-finished purge must never leave a live reservation whose owner copy is gone,
+ * which is also the order the rules now demand before a pointer may be deleted.
+ * The id is the pointer's own document id, so a pointer whose slotStart disagrees
+ * with it still purges the document that actually exists.
  */
 export function reservationDeletePaths(uid: string, refs: MyReservationRef[]): [string, string][] {
-  return refs.map(ref => {
-    const id = reservationDocId(uid, ref.slotStart);
-    return [`restaurants/${ref.restaurantId}/reservations/${id}`, `users/${uid}/myReservations/${id}`];
-  });
+  return refs.map(ref => [
+    `restaurants/${ref.restaurantId}/reservations/${ref.id}`,
+    `users/${uid}/myReservations/${ref.id}`,
+  ]);
 }
 
 /**

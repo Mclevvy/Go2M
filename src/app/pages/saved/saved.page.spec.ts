@@ -90,9 +90,10 @@ describe('SavedPage reservations', () => {
     return TestBed.createComponent(SavedPage);
   };
 
-  // The pointer carries no id of its own: the doc id is the customer and the
-  // slot, derived with reservationDocId exactly as the account purge does.
+  // The pointer carries the doc id it was written under; the customer-facing cancel
+  // still derives its own path with reservationDocId, exactly as the page does.
   const ref = (over: Partial<MyReservationRef> = {}): MyReservationRef => ({
+    id: 'u1_1000',
     restaurantId: 'r1', restaurantName: "Juan's Burger", partySize: 2,
     slotStart: 1_000, slotEnd: 541_000, status: 'pending', createdAt: 1, updatedAt: 1, ...over,
   });

@@ -549,6 +549,8 @@ export interface Reservation {
 
 /** The caller's pointer to a reservation, for the My Reservations list. */
 export interface MyReservationRef {
+  /** The real document id ({uid}_{slotStart}). Read from the document, never rebuilt. */
+  id: string;
   restaurantId: string;
   restaurantName: string;
   partySize: number;
@@ -654,6 +656,7 @@ export function docToReservation(id: string, d: any, restaurantId = ''): Reserva
 
 export function docToMyReservationRef(id: string, d: any): MyReservationRef {
   return {
+    id,
     // Read from the document, never from the id: unlike a review pointer, the id
     // here is the customer and the slot, so it does not name the restaurant.
     restaurantId: d.restaurantId ?? '',

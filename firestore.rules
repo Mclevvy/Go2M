@@ -206,9 +206,22 @@ service cloud.firestore {
       // the contact details and the note stay on the restaurant's document, so the
       // list never carries them and the reservation is never editable from here.
       match /myReservations/{resId} {
-        allow read, delete: if isOwner(uid);
+        allow read: if isOwner(uid);
 
+        // The restaurant copy is withdrawn first: a pointer that outlived its
+        // reservation would list a booking that no longer exists, with no contact
+        // detail and no owner left to answer it.
+        allow delete: if isOwner(uid)
+          && !exists(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)/reservations/$(resId));
+
+        // Summary only, so the key list and the status set are pinned: no contact
+        // detail, no note, no invented status can ride along in the pointer.
         allow create, update: if isOwner(uid) && isEnabled()
+          && request.resource.data.keys().hasOnly([
+               'restaurantId', 'restaurantName', 'partySize', 'slotStart',
+               'slotEnd', 'status', 'createdAt', 'updatedAt'
+             ])
+          && request.resource.data.status in ['pending', 'approved', 'declined', 'cancelled', 'completed']
           && request.resource.data.restaurantId is string
           && request.resource.data.restaurantId.size() <= 128
           && request.resource.data.restaurantName is string
@@ -218,6 +231,14 @@ service cloud.firestore {
           && request.resource.data.partySize <= 20
           && request.resource.data.slotStart is int
           && request.resource.data.slotEnd is int;
+
+        // The restaurant that received the request mirrors its answer onto the
+        // pointer, so the customer's list never shows a stale status. Only the
+        // status may move: the pointer carries no contact details, and its id
+        // already pins the slot.
+        allow update: if isEnabled()
+          && request.auth.uid == resource.data.restaurantId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
       }
 
       match /notifications/{id} {
@@ -451,8 +472,12 @@ service cloud.firestore {
         // that has not started yet. Party size and the service window are bounded
         // here as well, because a clamp in the client is a courtesy, not a guard.
         allow create: if isEnabled()
+          && get(/databases/$(database)/documents/restaurants/$(rid)).data.get('reservationEnabled', false) == true
           && request.auth.uid == request.resource.data.customerUid
           && request.auth.uid != rid
+          // The id IS the customer and the slot (reservationDocId), so a tampered
+          // client cannot park a second pending request for one slot under a new id.
+          && resId == request.resource.data.customerUid + '_' + request.resource.data.slotStart.toString()
           && request.resource.data.status == 'pending'
           && request.resource.data.editCount == 0
           && !('updatedAt' in request.resource.data)

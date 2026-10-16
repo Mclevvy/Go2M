@@ -112,7 +112,7 @@ export class UserDataService {
           .sort((a, b) => a.slotStart - b.slotStart),
       );
     } else {
-      console.warn('[user-data] myReservations load failed', reservationsResult.reason);
+      console.warn('[user-data] myReservations load failed', (reservationsResult.reason as { code?: string })?.code ?? 'unknown');
       anyError = true;
     }
 
@@ -173,7 +173,7 @@ export class UserDataService {
       }
       this.error.set('');
     } catch (e) {
-      console.warn('[user-data] toggleFavorite failed', e);
+      console.warn('[user-data] toggleFavorite failed', (e as { code?: string })?.code ?? 'unknown');
       this.error.set('Could not update your favorites. Check your Firestore rules.');
     }
   }
@@ -192,7 +192,7 @@ export class UserDataService {
       this.favorites.set([]);
       this.dishFavorites.set([]);
     } catch (e) {
-      console.warn('[user-data] clearFavorites failed', e);
+      console.warn('[user-data] clearFavorites failed', (e as { code?: string })?.code ?? 'unknown');
       throw e;
     }
   }
@@ -208,7 +208,7 @@ export class UserDataService {
       const rest = this.recentlyViewed().filter(p => p.id !== place.id);
       this.recentlyViewed.set([place, ...rest].slice(0, HISTORY_LIMIT));
     } catch (e) {
-      console.warn('[user-data] recordView failed', e);
+      console.warn('[user-data] recordView failed', (e as { code?: string })?.code ?? 'unknown');
     }
   }
 
@@ -235,7 +235,7 @@ export class UserDataService {
       }
       this.error.set('');
     } catch (e) {
-      console.warn('[user-data] toggleDishFavorite failed', e);
+      console.warn('[user-data] toggleDishFavorite failed', (e as { code?: string })?.code ?? 'unknown');
       this.error.set('Could not update your saved dishes. Check your Firestore rules.');
     }
   }
@@ -251,7 +251,7 @@ export class UserDataService {
       });
       this.searches.set([clean, ...this.searches().filter(t => t !== clean)].slice(0, SEARCH_LIMIT));
     } catch (e) {
-      console.warn('[user-data] addSearch failed', e);
+      console.warn('[user-data] addSearch failed', (e as { code?: string })?.code ?? 'unknown');
     }
   }
 
@@ -264,7 +264,7 @@ export class UserDataService {
       await this.wipeCollection('searches');
       this.searches.set([]);
     } catch (e) {
-      console.warn('[user-data] clearSearches failed', e);
+      console.warn('[user-data] clearSearches failed', (e as { code?: string })?.code ?? 'unknown');
       // Rethrown so the caller can report failure instead of claiming success.
       throw e;
     }
@@ -277,7 +277,7 @@ export class UserDataService {
       await this.wipeCollection('history');
       this.recentlyViewed.set([]);
     } catch (e) {
-      console.warn('[user-data] clearHistory failed', e);
+      console.warn('[user-data] clearHistory failed', (e as { code?: string })?.code ?? 'unknown');
       // Rethrown so the caller can report failure instead of claiming success.
       throw e;
     }
@@ -309,7 +309,7 @@ export class UserDataService {
       // ponytail: exact-once across two simultaneously signed-in sessions would need a
       // transactional ledger or Cloud Function; the saves counter is display-only.
     } catch (e) {
-      console.warn('[user-data] owner favorites purge failed', e);
+      console.warn('[user-data] owner favorites purge failed', (e as { code?: string })?.code ?? 'unknown');
     } finally {
       this.purgeInFlight = false;
     }
@@ -343,7 +343,7 @@ export class UserDataService {
       this.error.set('');
       return true;
     } catch (e) {
-      console.warn('[user-data] savePreferences failed', e);
+      console.warn('[user-data] savePreferences failed', (e as { code?: string })?.code ?? 'unknown');
       this.error.set('Could not save your preferences. Check your Firestore rules.');
       return false;
     }

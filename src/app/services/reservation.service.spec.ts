@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SLOT_MINUTES } from '../models/place.model';
+import { DEFAULT_SLOT_MINUTES, reservationDocId } from '../models/place.model';
 import {
   ReservationInput, reservationPayload, reservationPointerPayload, reservationTransitionError,
 } from './reservation.service';
@@ -48,6 +48,33 @@ describe('reservationPayload', () => {
     const p = reservationPayload(input({ customerName: undefined, note: undefined }), now);
     expect(p['customerName']).toBe('');
     expect(p['note']).toBe('');
+  });
+});
+
+// The create rule recomputes the id from the stored fields
+// (resId == customerUid + '_' + slotStart.toString()), so an id this client does
+// not produce is refused there. Proving the refusal needs the Playground row in
+// the ship gate; what is testable here is that our own writes stay conforming.
+describe('reservationDocId', () => {
+  const now = 1_000_000;
+  const slotStart = now + 3_600_000;
+  const input = (): ReservationInput => ({
+    restaurantId: 'r1', customerUid: 'u1', customerName: 'Ana', contact: '09171234567',
+    partySize: 2, slotStart,
+  });
+
+  it('is exactly customerUid + "_" + slotStart', () => {
+    expect(reservationDocId('u1', slotStart)).toBe(`u1_${slotStart}`);
+  });
+
+  it('is the id built from the slotStart the document stores, never from another one', () => {
+    const stored = reservationPayload(input(), now)['slotStart'] as number;
+    expect(reservationDocId('u1', stored)).toBe(reservationDocId('u1', slotStart));
+  });
+
+  it('gives one slot exactly one id, so a second request for it collides instead of hiding', () => {
+    expect(reservationDocId('u1', slotStart)).toBe(reservationDocId('u1', slotStart));
+    expect(reservationDocId('u1', slotStart)).not.toBe(reservationDocId('u1', slotStart + 1));
   });
 });
 

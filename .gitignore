@@ -70,6 +70,7 @@ testem.log
 # Local agent tooling + scratch (not app source)
 /.agents/
 /skills-lock.json
+/.superpowers/
 
 # Design research + one-off Firestore data dumps (contain live author names)
 /DESIGN.md
