@@ -51,6 +51,37 @@
         </div>
       </div>
 
+      @if (isRestaurant() && !loading()) {
+        @if (err()) {
+          <div class="panel">
+            <p class="error">{{ err() }}</p>
+          </div>
+        } @else if (ownerPlace(); as p) {
+          <button type="button" class="biz-block" (click)="go('/tabs/manage')" [attr.aria-label]="'Manage ' + p.name">
+            <span class="biz-top">
+              <h3>{{ p.name }}</h3>
+              <span class="biz-pill" [class.open]="p.openNow" role="status">{{ p.openNow ? 'Open' : 'Closed' }}</span>
+            </span>
+            @if (moderation(); as m) {
+              <span class="biz-status {{ m.status }}">
+                @switch (m.status) {
+                  @case ('pending') { Waiting for admin approval — hidden from Discover until an admin approves it. }
+                  @case ('approved') { Live on Discover. @if (!m.verified) { Not verified yet. } }
+                  @case ('rejected') { Not visible on Discover: an admin rejected this listing. Check the details and contact support. }
+                  @case ('suspended') { Listing suspended by an admin and hidden from Discover. }
+                }
+              </span>
+            }
+          </button>
+        } @else {
+          <div class="panel">
+            <h3>Your business</h3>
+            <p>Set up your listing so customers can find you on Discover.</p>
+            <ion-button expand="block" color="primary" (click)="go('/tabs/manage')">Set up your listing</ion-button>
+          </div>
+        }
+      }
+
       <div class="panel">
         <h3>Quick actions</h3>
         <ion-list lines="none">
@@ -62,13 +93,15 @@
             </ion-label>
           </ion-item>
 
-          <ion-item button detail (click)="go('/tabs/saved')">
-            <ion-icon slot="start" name="heart-outline"></ion-icon>
-            <ion-label>
-              <h3>Saved</h3>
-              <p>{{ savedCount() }} favorite{{ savedCount() === 1 ? '' : 's' }} · {{ userData.recentlyViewed().length }} recently viewed</p>
-            </ion-label>
-          </ion-item>
+          @if (!isRestaurant()) {
+            <ion-item button detail (click)="go('/tabs/saved')">
+              <ion-icon slot="start" name="heart-outline"></ion-icon>
+              <ion-label>
+                <h3>Saved</h3>
+                <p>{{ savedCount() }} favorite{{ savedCount() === 1 ? '' : 's' }} · {{ userData.recentlyViewed().length }} recently viewed</p>
+              </ion-label>
+            </ion-item>
+          }
 
           <ion-item button detail (click)="go('/my-reviews')">
             <ion-icon slot="start" name="star-outline"></ion-icon>
@@ -78,21 +111,31 @@
             </ion-label>
           </ion-item>
 
-          <ion-item button detail (click)="go('/preferences')">
-            <ion-icon slot="start" name="sparkles-outline"></ion-icon>
+          <ion-item button detail (click)="go('/tabs/saved', { view: 'reservations' })">
+            <ion-icon slot="start" name="calendar-outline"></ion-icon>
             <ion-label>
-              <h3>Personalization</h3>
-              <p>Cravings, budget and distance</p>
+              <h3>My Reservations</h3>
+              <p>Requests and upcoming tables</p>
             </ion-label>
           </ion-item>
 
-          <ion-item button detail (click)="go('/decide')">
-            <ion-icon slot="start" name="dice-outline"></ion-icon>
-            <ion-label>
-              <h3>Help me decide</h3>
-              <p>Answer 3 questions, get matched</p>
-            </ion-label>
-          </ion-item>
+          @if (!isRestaurant()) {
+            <ion-item button detail (click)="go('/preferences')">
+              <ion-icon slot="start" name="sparkles-outline"></ion-icon>
+              <ion-label>
+                <h3>Personalization</h3>
+                <p>Cravings, budget and distance</p>
+              </ion-label>
+            </ion-item>
+
+            <ion-item button detail (click)="go('/decide')">
+              <ion-icon slot="start" name="dice-outline"></ion-icon>
+              <ion-label>
+                <h3>Help me decide</h3>
+                <p>Answer 3 questions, get matched</p>
+              </ion-label>
+            </ion-item>
+          }
 
           <ion-item button detail (click)="go('/welcome')">
             <ion-icon slot="start" name="help-circle-outline"></ion-icon>
@@ -145,29 +188,6 @@
           }
         </ion-list>
       </div>
-
-      @if (isRestaurant()) {
-        <div class="panel">
-          <h3>Restaurant status</h3>
-          @if (loading()) {
-            <app-loader [inline]="true" message="Checking status…" />
-          } @else if (err()) {
-            <p class="error">{{ err() }}</p>
-          } @else {
-            <ion-list lines="none">
-              <ion-item>
-                <ion-label>
-                  <h3>Published</h3>
-                  <p>{{ restaurantName() || 'Not published yet — open My Restaurant to publish.' }}</p>
-                </ion-label>
-                <ion-note slot="end" [color]="restaurantName() ? 'success' : 'medium'">
-                  {{ restaurantName() ? 'Live' : 'Draft' }}
-                </ion-note>
-              </ion-item>
-            </ion-list>
-          }
-        </div>
-      }
 
       <div class="panel">
         <h3>Session</h3>

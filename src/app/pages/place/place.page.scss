@@ -172,9 +172,18 @@ ion-content {
 }
 
 .menu-sections {
-  padding: 40px 16px 16px; // compensate for the overlapping hero
+  // 16px matches the .reviews/.place-info panels under the tabs nav. The old
+  // 40px "compensate for the overlapping hero" is stale — the tabs nav now sits
+  // between the hero and the menu, so nothing overlaps this anymore.
+  padding: 16px;
   max-width: 800px;
   margin-inline: auto;
+
+  // First section sits right after the nav; only sections below it get the
+  // 24px rhythm margin.
+  > .section-title:first-child {
+    margin-top: 0;
+  }
 }
 
 .section-title {
@@ -287,41 +296,63 @@ ion-content {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.5);
+  /* Clear the floating tab bar: ion-tabs stacks .tabs-inner below the bar,
+     so z-index can't win — the sheet has to end above it. */
+  padding-bottom: var(--tab-bottom-space);
+  background: rgba(26, 15, 10, 0.45);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-end;
   animation: go2m-fade-in 0.22s ease backwards;
 
 .dish-detail-content {
   background: var(--ion-card-background, #fff);
-    width: 100%;
+    width: calc(100% - 24px);
     // Tablet/laptop: width:100% alone made this sheet span the whole viewport,
     // so a dish description stretched to ~1200px. Capped and centred like the
-    // panels above; below 560px the cap never engages and it stays full-bleed.
+    // panels above; below 560px the cap never engages and the 24px gutters show.
     max-width: 560px;
-    margin-inline: auto;
-    max-height: 85vh;
-    border-radius: 24px 24px 0 0;
-    padding: 24px;
+    margin: 0 auto 12px;
+    max-height: min(85vh, calc(100vh - var(--tab-bottom-space) - 12px));
+    border-radius: 26px;
+    border: 1px solid var(--ion-color-light-shade, rgba(0, 0, 0, 0.06));
+    box-shadow: 0 24px 64px rgba(20, 10, 5, 0.35), 0 2px 8px rgba(20, 10, 5, 0.12);
+    padding: 18px 24px 24px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     position: relative;
     animation: go2m-sheet-up 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 
+    /* Grabber pill: the universal "draggable sheet" affordance (pure CSS). */
+    &::before {
+      content: "";
+      display: block;
+      width: 44px;
+      height: 5px;
+      border-radius: 999px;
+      margin: 0 auto 14px;
+      background: var(--ion-color-step-200, #e7e1d5);
+    }
+
     .close-btn {
       position: absolute;
-      top: 8px;
-      right: 8px;
+      top: 12px;
+      right: 12px;
       z-index: 5;
       --padding-start: 10px;
       --padding-end: 10px;
+      --background: var(--ion-color-light, #f1ede6);
+      --color: var(--ion-color-medium-shade, #666);
+      --border-radius: 50%;
       min-width: 44px;
       min-height: 44px;
     }
 
     .detail-header {
-      margin-bottom: 12px;
-      h3 { margin: 0 0 8px; font-size: 20px; font-weight: 800; }
-      p { margin: 0; font-size: 13px; color: var(--ion-color-medium); }
+      margin-bottom: 14px;
+      h3 { margin: 0 0 8px; padding-right: 48px; font-size: 22px; font-weight: 800; line-height: 1.25; letter-spacing: -0.01em; }
+      p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ion-color-medium); }
     }
 
     .detail-meta {
@@ -329,25 +360,30 @@ ion-content {
       align-items: center;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
 
       .price {
-        font-size: 18px;
+        font-size: 24px;
         font-weight: 800;
+        letter-spacing: -0.01em;
         color: var(--ion-color-dark);
+        margin-right: 4px;
       }
       .category {
         font-size: 12px;
         font-weight: 700;
         color: var(--ion-color-medium);
         background: var(--ion-color-light);
-        padding: 4px 10px;
-        border-radius: 8px;
+        padding: 5px 12px;
+        border-radius: 999px;
       }
       .avail {
         font-size: 12px;
         font-weight: 700;
         color: var(--ion-color-success);
+        background: rgba(var(--ion-color-success-rgb, 45, 211, 111), 0.14);
+        padding: 5px 12px;
+        border-radius: 999px;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -361,6 +397,7 @@ ion-content {
 
         &.off {
           color: var(--ion-color-medium);
+          background: var(--ion-color-light);
 
           .dot {
             background: var(--ion-color-medium);
@@ -370,8 +407,9 @@ ion-content {
     }
 
     .detail-sub {
-      margin: 4px 0;
+      margin: 6px 0;
       font-size: 12px;
+      line-height: 1.5;
       color: var(--ion-color-medium);
 
       &.warn {
@@ -383,9 +421,155 @@ ion-content {
     .dish-actions {
       display: flex;
       gap: 12px;
-      margin: 16px 0;
-      ion-button { flex: 1; --border-radius: 12px; font-weight: 700; }
+      margin: 20px 0 4px;
+
+      /* Keyed off the existing [fill] binding (outline = unsaved, solid =
+         saved), so the template keeps working untouched. */
+      ion-button {
+        flex: 1;
+        min-height: 52px;
+        font-size: 15px;
+        font-weight: 800;
+        --border-radius: 16px;
+
+        &[fill='outline'] {
+          --background: linear-gradient(135deg, var(--ion-color-primary) 0%, #7a1010 130%);
+          --background-activated: linear-gradient(135deg, var(--ion-color-primary-shade, #b02216) 0%, #5d0c0c 130%);
+          --color: #fff;
+          --color-activated: #fff;
+          --border-color: transparent;
+          --box-shadow: 0 8px 20px rgba(218, 41, 28, 0.35);
+        }
+
+        &[fill='solid'] {
+          --background: linear-gradient(135deg, #FFC300 0%, #FFE08A 130%);
+          --background-activated: linear-gradient(135deg, #e6ad00 0%, #ffd25e 130%);
+          --color: #7a1010;
+          --color-activated: #7a1010;
+          --box-shadow: 0 8px 20px rgba(255, 195, 0, 0.35);
+        }
+      }
     }
+  }
+}
+
+// Reservation sheet: the dish sheet's structure with reserve names, so the two
+// bottom sheets clear the tab bar, animate, and honour reduced motion alike.
+.reserve-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  // Same tab-bar clearance as .dish-detail-overlay: z-index can't win against
+  // ion-tabs stacking, so the sheet ends above the bar instead.
+  padding-bottom: var(--tab-bottom-space);
+  background: rgba(26, 15, 10, 0.45);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-end;
+  animation: go2m-fade-in 0.22s ease backwards;
+}
+
+.reserve-content {
+  background: var(--ion-card-background, #fff);
+  width: calc(100% - 24px);
+  max-width: 560px;
+  margin: 0 auto 12px;
+  max-height: min(85vh, calc(100vh - var(--tab-bottom-space) - 12px));
+  border-radius: 26px;
+  border: 1px solid var(--ion-color-light-shade, rgba(0, 0, 0, 0.06));
+  box-shadow: 0 24px 64px rgba(20, 10, 5, 0.35), 0 2px 8px rgba(20, 10, 5, 0.12);
+  padding: 18px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  animation: go2m-sheet-up 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+
+  &::before {
+    content: "";
+    display: block;
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    margin: 0 auto 14px;
+    background: var(--ion-color-step-200, #e7e1d5);
+  }
+
+  .close-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 5;
+    --padding-start: 10px;
+    --padding-end: 10px;
+    --background: var(--ion-color-light, #f1ede6);
+    --color: var(--ion-color-medium-shade, #666);
+    --border-radius: 50%;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .detail-header {
+    margin-bottom: 14px;
+    h3 { margin: 0 0 8px; padding-right: 48px; font-size: 22px; font-weight: 800; line-height: 1.25; letter-spacing: -0.01em; }
+    p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ion-color-medium); }
+  }
+
+  ion-datetime {
+    margin-bottom: 12px;
+  }
+
+  ion-input,
+  ion-textarea {
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+
+  .party-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 700;
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      button {
+        min-width: 44px;
+        min-height: 44px;
+        border-radius: 50%;
+        border: 1px solid var(--ion-color-light-shade, rgba(0, 0, 0, 0.12));
+        background: var(--ion-color-light, #f1ede6);
+        color: var(--ion-color-dark);
+        font-size: 20px;
+        font-weight: 800;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      span {
+        min-width: 24px;
+        text-align: center;
+        font-size: 16px;
+      }
+    }
+  }
+
+  ion-button[expand='block'] {
+    min-height: 44px;
+    margin-top: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reserve-overlay,
+  .reserve-content {
+    animation: none;
   }
 }
 
@@ -950,7 +1134,58 @@ ion-content {
 }
 
 .dish-note {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--ion-color-medium-shade, #666);
-  margin-top: 14px;
+  text-align: center;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ion-color-light, #f0ece4);
+}
+
+/* Dish sheet reuses the global go2m-* keyframes — freeze them here too when
+   the user prefers reduced motion (global.scss only covers its own classes). */
+@media (prefers-reduced-motion: reduce) {
+  .dish-detail-overlay,
+  .dish-detail-content,
+  .photo-viewer,
+  .photo-viewer img {
+    animation: none;
+  }
+}
+
+// Laptop: extend the 768px three-column rule to four columns.
+@media (min-width: 1024px) {
+  .menu-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .hero-header .placeholder-cover .initial-large {
+    font-size: 58px;
+  }
+
+  .hero-header .identity-row .logo-initial {
+    font-size: 38px;
+  }
+
+  .reviews .score .big {
+    font-size: 40px;
+  }
+
+  .dish-detail-overlay .dish-detail-content .detail-meta .price {
+    font-size: 22px;
+  }
+
+  .dish-detail-overlay .dish-detail-content .detail-header h3 {
+    font-size: 20px;
+  }
+
+  .hero-header .cover {
+    height: 165px;
+  }
+
+  .hero-header .vendor-profile {
+    padding: 22px;
+    padding-top: 20px;
+  }
 }

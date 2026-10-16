@@ -3,12 +3,14 @@ import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query,
   serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
+import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
-  DEFAULT_PREFERENCES, DishFavorite, dishFavoriteKey, docToMyReviewRef, MyReviewRef,
+  DEFAULT_PREFERENCES, DishFavorite, dishFavoriteKey, docToMyReservationRef, docToMyReviewRef,
+  MyReservationRef, MyReviewRef,
   Place, UserPreferences,
 } from '../models/place.model';
-import { isOpenAt, normalizeOpeningHours } from '../models/hours.util';
+import { isManualCloseActive, isOpenAt, normalizeOpeningHours } from '../models/hours.util';
 import { AuthService } from './auth.service';
 import { AnalyticsService } from './analytics.service';
 
@@ -22,6 +24,8 @@ export class UserDataService {
   readonly dishFavorites = signal<DishFavorite[]>([]);
   /** Pointers to reviews this account wrote, newest first. */
   readonly myReviews = signal<MyReviewRef[]>([]);
+  /** Pointers to reservations this account requested, earliest slot first. */
+  readonly myReservations = signal<MyReservationRef[]>([]);
   readonly recentlyViewed = signal<Place[]>([]);
   readonly searches = signal<string[]>([]);
   readonly preferences = signal<UserPreferences>(DEFAULT_PREFERENCES);
@@ -48,13 +52,14 @@ export class UserDataService {
     // denied collection never wipes the others. The user profile (getDoc) is
     // the only fetch that can legitimately fail for a brand-new account that
     // hasn't finished registration — we swallow that silently too.
-    const [favsResult, dishesResult, viewsResult, termsResult, reviewsResult, profileResult] =
+    const [favsResult, dishesResult, viewsResult, termsResult, reviewsResult, reservationsResult, profileResult] =
       await Promise.allSettled([
         getDocs(query(collection(db, 'users', uid, 'favorites'),    orderBy('savedAt',  'desc'), limit(50))),
         getDocs(query(collection(db, 'users', uid, 'dishFavorites'), orderBy('savedAt',  'desc'), limit(50))),
         getDocs(query(collection(db, 'users', uid, 'history'),       orderBy('viewedAt', 'desc'), limit(HISTORY_LIMIT))),
         getDocs(query(collection(db, 'users', uid, 'searches'),      orderBy('at',       'desc'), limit(SEARCH_LIMIT))),
         getDocs(collection(db, 'users', uid, 'myReviews')),
+        getDocs(collection(db, 'users', uid, 'myReservations')),
         getDoc(doc(db, 'users', uid)),
       ]);
 
@@ -98,12 +103,31 @@ export class UserDataService {
       console.warn('[user-data] myReviews load failed', reviewsResult.reason);
     }
 
+    if (reservationsResult.status === 'fulfilled') {
+      // Sorted here rather than in the query, like myReviews: a small personal
+      // list, earliest slot first so the next table is on top.
+      this.myReservations.set(
+        reservationsResult.value.docs
+          .map(d => docToMyReservationRef(d.id, d.data()))
+          .sort((a, b) => a.slotStart - b.slotStart),
+      );
+    } else {
+      console.warn('[user-data] myReservations load failed', reservationsResult.reason);
+      anyError = true;
+    }
+
     if (profileResult.status === 'fulfilled') {
-      this.preferences.set({ ...DEFAULT_PREFERENCES, ...(profileResult.value.data()?.['preferences'] ?? {}) });
+      const profile = profileResult.value.data();
+      this.preferences.set({ ...DEFAULT_PREFERENCES, ...(profile?.['preferences'] ?? {}) });
       // Auth profile is the source of truth; the Firestore copy is a fallback.
       this.photoURL.set(
-        this.auth.user()?.photoURL ?? profileResult.value.data()?.['photoURL'] ?? '',
+        this.auth.user()?.photoURL ?? profile?.['photoURL'] ?? '',
       );
+      // Owners have no saved places. One-time purge of anything they accumulated as
+      // customers; failures leave the flag unset so the next session retries.
+      if (this.auth.role() === 'restaurant' && !profile?.['favoritesPurged']) {
+        await this.purgeOwnerFavorites(uid);
+      }
     } else {
       console.warn('[user-data] profile load failed', profileResult.reason);
     }
@@ -120,6 +144,7 @@ export class UserDataService {
     this.recentlyViewed.set([]);
     this.searches.set([]);
     this.myReviews.set([]);
+    this.myReservations.set([]);
     this.preferences.set(DEFAULT_PREFERENCES);
     this.photoURL.set('');
   }
@@ -131,6 +156,8 @@ export class UserDataService {
   async toggleFavorite(place: Place) {
     const uid = this.uid;
     if (!uid) return;
+    // Owners have no saved places; the UI hides the action, this blocks a stray call.
+    if (this.auth.role() === 'restaurant') return;
     const ref = doc(db, 'users', uid, 'favorites', place.id);
     try {
       if (this.isFavorite(place.id)) {
@@ -193,6 +220,8 @@ export class UserDataService {
   async toggleDishFavorite(dish: Omit<DishFavorite, 'key'>) {
     const uid = this.uid;
     if (!uid) return;
+    // Owners have no saved places; the UI hides the action, this blocks a stray call.
+    if (this.auth.role() === 'restaurant') return;
     const key = dishFavoriteKey(dish.restaurantId, dish.itemId);
     const ref = doc(db, 'users', uid, 'dishFavorites', key);
     try {
@@ -254,16 +283,54 @@ export class UserDataService {
     }
   }
 
-  /** Deletes a whole user subcollection in 400-write batches so nothing is left behind. */
-  private async wipeCollection(name: string) {
-    const uid = this.uid;
-    if (!uid) return;
-    const snap = await getDocs(collection(db, 'users', uid, name));
-    for (let i = 0; i < snap.docs.length; i += 400) {
+  /**
+   * Restaurant owners have no saved places, so any favorites they saved as customers are
+   * wiped once and the profile is flagged. Reads the FULL favorites collection (the load
+   * query caps at 50 — counters need every doc) and wipes before decrementing, so a
+   * partial failure can only under-count (a retry re-reads an empty collection) and can
+   * never double-decrement. The flag is written only when done. Never rethrows.
+   */
+  private async purgeOwnerFavorites(uid: string) {
+    if (this.purgeInFlight) return;
+    this.purgeInFlight = true;
+    try {
+      const snap = await getDocs(collection(db, 'users', uid, 'favorites'));
+      await this.deleteInBatches(snap.docs);
+      await this.wipeCollection('dishFavorites', uid);
+      this.favorites.set([]);
+      this.dishFavorites.set([]);
+      // Best-effort counter honesty: a favorites doc id is the restaurant id. Same op as
+      // the unfavorite path; a restaurant deleted since then is refused by rules
+      // (stats/saves create requires saves == 1) and the refusal is swallowed here.
+      for (const d of snap.docs) {
+        await this.analytics.recordSave(d.id, -1).catch(() => {});
+      }
+      await updateDoc(doc(db, 'users', uid), { favoritesPurged: true });
+      // ponytail: exact-once across two simultaneously signed-in sessions would need a
+      // transactional ledger or Cloud Function; the saves counter is display-only.
+    } catch (e) {
+      console.warn('[user-data] owner favorites purge failed', e);
+    } finally {
+      this.purgeInFlight = false;
+    }
+  }
+
+  private purgeInFlight = false;
+
+  /** Deletes an already-fetched doc list in 400-write batches so nothing is left behind. */
+  private async deleteInBatches(docs: QueryDocumentSnapshot<DocumentData>[]) {
+    for (let i = 0; i < docs.length; i += 400) {
       const batch = writeBatch(db);
-      snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
       await batch.commit();
     }
+  }
+
+  /** Deletes a whole user subcollection in 400-write batches so nothing is left behind. */
+  private async wipeCollection(name: string, uid = this.uid) {
+    if (!uid) return;
+    const snap = await getDocs(collection(db, 'users', uid, name));
+    await this.deleteInBatches(snap.docs);
   }
 
   /** Persists preferences. Returns false instead of throwing so callers can stay put. */
@@ -298,7 +365,7 @@ function snapshotOf(p: Place) {
   };
 }
 
-function snapshotToPlace(id: string, d: any): Place {
+function snapshotToPlace(id: string, d: any, now = new Date()): Place {
   const hours = normalizeOpeningHours(d.hours);
   return {
     id,
@@ -309,7 +376,7 @@ function snapshotToPlace(id: string, d: any): Place {
     tags: d.tags ?? [],
     priceLevel: d.priceLevel ?? 1,
     hours,
-    openNow: hours.length > 0 ? isOpenAt(hours) : !!d.openNow,
+    openNow: isManualCloseActive(d.manuallyClosedUntil, now) ? false : (hours.length > 0 ? isOpenAt(hours, now) : !!d.openNow),
     logo: d.logo ?? '',
     coverPhoto: d.coverPhoto ?? '',
     lat: d.lat ?? 0,

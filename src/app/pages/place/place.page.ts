@@ -3,12 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonBackButton, IonIcon,
-  IonButton, IonChip, IonTextarea,
+  IonButton, IonChip, IonTextarea, IonDatetime, IonInput,
   IonAlert, IonLabel, IonSelect, IonSelectOption,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  callOutline, checkmarkCircle, closeOutline, fastFoodOutline, flagOutline,
+  calendarOutline, callOutline, checkmarkCircle, closeOutline, fastFoodOutline, flagOutline,
   happyOutline, heart, heartOutline, imageOutline, locationOutline, navigateOutline,
   pricetagOutline, restaurantOutline, shareOutline, sparklesOutline, star, starOutline,
   thumbsUpOutline, timeOutline,
@@ -17,12 +17,14 @@ import {
   aspectIsPublic, MenuItem, Place, REPORT_REASONS, Review, REVIEW_TAGS, ReviewDraft,
   canReviewListing, reviewAverages, reviewTagIcon, DishFavorite,
   MAX_REVIEW_PHOTOS, reviewPhotos,
+  clampPartySize, reservationProblem, reservationSlotStart, RESERVATION_WINDOW_DAYS,
 } from '../../models/place.model';
 import { describeOpeningHours } from '../../models/hours.util';
 import { timeAgo } from '../../models/notification.model';
 import { LoaderComponent } from '../../components/loader/loader.component';
 import { EmptyComponent } from '../../components/empty/empty.component';
 import { RestaurantService } from '../../services/restaurant.service';
+import { ReservationService } from '../../services/reservation.service';
 import { LocationService } from '../../services/location.service';
 import { UserDataService } from '../../services/user-data.service';
 import { AuthService } from '../../services/auth.service';
@@ -91,13 +93,54 @@ export function reviewsLoadError(error: unknown): string {
   return `Reviews could not be loaded${code ? ` (${code})` : ''}.`;
 }
 
+/**
+ * A table request being composed in the reserve sheet: date + time + party,
+ * contact details, and an optional note for the owner.
+ */
+export interface ReservationDraft {
+  date: string;
+  time: string;
+  partySize: number;
+  contact: string;
+  note: string;
+}
+
+const toDateKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Tomorrow at 18:00 for two, the common case; the contact comes from the
+ * profile so the owner always has a way to reach the customer.
+ */
+export function initialReservationDraft(contact: string): ReservationDraft {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return { date: toDateKey(tomorrow), time: '18:00', partySize: 2, contact, note: '' };
+}
+
+/**
+ * Turns a refused reservation request into something actionable, in the
+ * reviewPostError style: a rules refusal names the rules, a dropped connection
+ * names the connection.
+ */
+export function reservePostError(error: unknown): string {
+  const code = (error as { code?: string })?.code ?? '';
+  if (code === 'permission-denied' || code === 'PERMISSION_DENIED') {
+    return 'The restaurant could not take that request (permission-denied). Check its opening hours and try another slot.';
+  }
+  if (code === 'unavailable' || code === 'deadline-exceeded' || code === 'network-request-failed') {
+    return 'No connection to the server. Check your network and try again.';
+  }
+  return `Could not send your request${code ? ` (${code})` : ''}.`;
+}
+
 @Component({
   selector: 'app-place',
   templateUrl: 'place.page.html',
   styleUrls: ['place.page.scss'],
   imports: [
     FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonBackButton, IonIcon,
-    IonButton, IonChip, IonTextarea, IonAlert, IonLabel,
+    IonButton, IonChip, IonTextarea, IonDatetime, IonInput, IonAlert, IonLabel,
     IonSelect, IonSelectOption, LoaderComponent, EmptyComponent,
   ],
 })
@@ -196,6 +239,87 @@ export class PlacePage implements OnInit {
   readonly reviewPhotoPreviews = signal<string[]>([]);
   readonly reportOpen = signal(false);
 
+  // ---------- reservations ----------
+
+  readonly reserveOpen = signal(false);
+  readonly reserve = signal<ReservationDraft>(initialReservationDraft(''));
+  readonly reserveErr = signal('');
+  readonly reserveOk = signal('');
+  readonly reserving = signal(false);
+  /** The first problem with the draft, or '' when it can be requested. */
+  readonly reserveProblem = computed(() =>
+    reservationProblem({ ...this.reserve(), hours: this.place()?.hours ?? [], now: Date.now() }) ?? '',
+  );
+  /** The date picker's bookable window: today through now + 90 days. */
+  readonly reserveMinDate = toDateKey(new Date());
+  readonly reserveMaxDate = toDateKey(new Date(Date.now() + RESERVATION_WINDOW_DAYS * 86_400_000));
+
+  /**
+   * The owner opted in and the viewer is a customer. Absent reservationEnabled
+   * means off, so no existing listing shows a Reserve button.
+   */
+  canReserve(): boolean {
+    const p = this.place();
+    return !!p && p.reservationEnabled === true && canReviewListing(p.id, this.auth.user()?.uid);
+  }
+
+  openReserve(): void {
+    if (!this.canReserve()) return;
+    this.reserve.set(initialReservationDraft(this.auth.user()?.email ?? ''));
+    this.reserveErr.set('');
+    this.reserveOk.set('');
+    this.reserveOpen.set(true);
+  }
+
+  closeReserve(): void {
+    // Deferred like closeDish: removing the overlay mid-dispatch would let this
+    // same tap reach the Reserve button underneath and reopen the sheet.
+    setTimeout(() => this.reserveOpen.set(false));
+  }
+
+  patchReserve(patch: Partial<ReservationDraft>): void {
+    this.reserve.update(d => ({ ...d, ...patch, partySize: clampPartySize(patch.partySize ?? d.partySize) }));
+  }
+
+  bumpParty(delta: 1 | -1): void {
+    this.patchReserve({ partySize: this.reserve().partySize + delta });
+  }
+
+  async submitReserve(): Promise<void> {
+    // The second tap of a double submit lands here while the first is in
+    // flight; the deterministic doc id makes it the same request, so dropping
+    // it is correct rather than merely convenient.
+    if (this.reserving() || !this.canReserve()) return;
+    const problem = this.reserveProblem();
+    if (problem) {
+      this.reserveErr.set(problem);
+      return;
+    }
+    const place = this.place()!;
+    const user = this.auth.user()!;
+    const draft = this.reserve();
+    this.reserving.set(true);
+    try {
+      await this.reservations.create({
+        restaurantId: place.id,
+        customerUid: user.uid,
+        customerName: this.auth.displayName(),
+        contact: draft.contact,
+        partySize: draft.partySize,
+        slotStart: reservationSlotStart(draft.date, draft.time)!,
+        note: draft.note,
+      });
+      this.reserveErr.set('');
+      this.reserveOk.set('Request sent. The restaurant will confirm.');
+      this.closeReserve();
+    } catch (e) {
+      this.reserveOk.set('');
+      this.reserveErr.set(reservePostError(e));
+    } finally {
+      this.reserving.set(false);
+    }
+  }
+
   /** The dish whose detail sheet is open. Single top-level overlay (see template). */
   readonly selectedDish = signal<MenuItem | null>(null);
   readonly expandedPhoto = signal<string | null>(null);
@@ -282,6 +406,7 @@ export class PlacePage implements OnInit {
 
   private route = inject(ActivatedRoute);
   private restaurants = inject(RestaurantService);
+  private reservations = inject(ReservationService);
   private analytics = inject(AnalyticsService);
   private loc = inject(LocationService);
   private userData = inject(UserDataService);
@@ -289,7 +414,7 @@ export class PlacePage implements OnInit {
   private photos = inject(PhotoService);
 
   constructor() {
-    addIcons({ callOutline, checkmarkCircle, fastFoodOutline, flagOutline, happyOutline, heart, heartOutline, imageOutline, locationOutline, navigateOutline, pricetagOutline, restaurantOutline, shareOutline, sparklesOutline, star, starOutline, thumbsUpOutline, timeOutline, closeOutline });
+    addIcons({ calendarOutline, callOutline, checkmarkCircle, fastFoodOutline, flagOutline, happyOutline, heart, heartOutline, imageOutline, locationOutline, navigateOutline, pricetagOutline, restaurantOutline, shareOutline, sparklesOutline, star, starOutline, thumbsUpOutline, timeOutline, closeOutline });
   }
   isFavorite() {
     const p = this.place();

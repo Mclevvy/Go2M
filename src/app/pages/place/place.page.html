@@ -71,6 +71,12 @@
             <ion-icon slot="start" name="navigate-outline"></ion-icon>
             Get Directions
           </ion-button>
+          @if (canReserve()) {
+            <ion-button class="reserve-btn" expand="block" shape="round" color="secondary" (click)="openReserve()">
+              <ion-icon slot="start" name="calendar-outline"></ion-icon>
+              Reserve
+            </ion-button>
+          }
         </div>
       </div>
     </div>
@@ -417,6 +423,50 @@
       <div class="photo-viewer" (click)="expandedPhoto.set(null)" role="dialog" aria-label="Expanded photo">
         <img [src]="photo" alt="Expanded photo" />
         <p>Tap anywhere to close</p>
+      </div>
+    }
+
+    @if (reserveOpen()) {
+      <div class="reserve-overlay" (click)="closeReserve()">
+        <div class="reserve-content" (click)="$event.stopPropagation()" role="dialog" aria-label="Request a table">
+          <ion-button fill="clear" color="dark" class="close-btn" (click)="closeReserve()" aria-label="Close reservation sheet">
+            <ion-icon slot="icon-only" name="close-outline"></ion-icon>
+          </ion-button>
+          <div class="detail-header">
+            <h3>Request a table</h3>
+            <p>{{ place()?.name }}</p>
+          </div>
+
+          <ion-datetime presentation="date" [min]="reserveMinDate" [max]="reserveMaxDate"
+                        [ngModel]="reserve().date" (ngModelChange)="patchReserve({ date: $event })"
+                        aria-label="Reservation date"></ion-datetime>
+
+          <ion-input type="time" label="Time" labelPlacement="floating" fill="outline"
+                     [ngModel]="reserve().time" (ngModelChange)="patchReserve({ time: $event })"></ion-input>
+
+          <div class="party-row">
+            <span id="party-label">Guests</span>
+            <div class="stepper" role="group" aria-labelledby="party-label">
+              <button type="button" (click)="bumpParty(-1)" aria-label="Fewer guests">−</button>
+              <span aria-live="polite">{{ reserve().partySize }}</span>
+              <button type="button" (click)="bumpParty(1)" aria-label="More guests">+</button>
+            </div>
+          </div>
+
+          <ion-input label="Phone or email" labelPlacement="floating" fill="outline" maxlength="120"
+                     [ngModel]="reserve().contact" (ngModelChange)="patchReserve({ contact: $event })"></ion-input>
+
+          <ion-textarea label="Note (optional)" labelPlacement="floating" fill="outline" maxlength="500"
+                        [autoGrow]="true"
+                        [ngModel]="reserve().note" (ngModelChange)="patchReserve({ note: $event })"></ion-textarea>
+
+          @if (reserveErr()) { <p class="error">{{ reserveErr() }}</p> }
+          @if (reserveOk()) { <p class="ok">{{ reserveOk() }}</p> }
+
+          <ion-button expand="block" [disabled]="!!reserveProblem() || reserving()" (click)="submitReserve()">
+            {{ reserving() ? 'Sending…' : 'Request to book' }}
+          </ion-button>
+        </div>
       </div>
     }
   } @else {

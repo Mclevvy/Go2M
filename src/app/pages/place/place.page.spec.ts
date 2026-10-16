@@ -2,14 +2,15 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { PlacePage, reviewPostError, reviewsLoadError } from './place.page';
+import { PlacePage, initialReservationDraft, reviewPostError, reviewsLoadError } from './place.page';
 import { AuthService } from '../../services/auth.service';
 import { AnalyticsService } from '../../services/analytics.service';
 import { LocationService } from '../../services/location.service';
 import { PhotoService } from '../../services/photo.service';
 import { RestaurantService } from '../../services/restaurant.service';
+import { ReservationService } from '../../services/reservation.service';
 import { UserDataService } from '../../services/user-data.service';
-import { ASPECT_MIN_RATINGS } from '../../models/place.model';
+import { ASPECT_MIN_RATINGS, reservationProblem } from '../../models/place.model';
 
 const authStub = () => ({
   user: signal<any>({ uid: 'u1' }),
@@ -43,7 +44,12 @@ function configure(serviceOverrides: Record<string, unknown> = {}) {
         getById: () => Promise.resolve(undefined),
         getMenu: () => Promise.resolve([]),
         getReviews: () => Promise.resolve([]),
+        setReservationEnabled: () => Promise.resolve(),
         ...serviceOverrides,
+      } },
+      { provide: ReservationService, useValue: {
+        create: (serviceOverrides as Record<string, any>)['create'] ?? (() => Promise.resolve({} as any)),
+        cancel: () => Promise.resolve(),
       } },
       { provide: LocationService, useValue: { getPosition: () => Promise.resolve({ lat: 0, lng: 0 }) } },
       { provide: PhotoService, useValue: { uploadReviewPhotos: () => Promise.resolve([]) } },
@@ -362,5 +368,81 @@ describe('PlacePage review list loading', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelectorAll('article.review')).toHaveLength(1);
+  });
+});
+
+describe('PlacePage reservation sheet', () => {
+  beforeEach(async () => { await configure({ create: () => Promise.resolve({} as any) }); });
+
+  const page = () => TestBed.createComponent(PlacePage).componentInstance;
+
+  it('starts on a bookable default: tomorrow, 18:00, two people, contact prefilled', () => {
+    const d = initialReservationDraft('ana@example.com');
+    expect(d.time).toBe('18:00');
+    expect(d.partySize).toBe(2);
+    expect(d.contact).toBe('ana@example.com');
+    expect(reservationProblem({ ...d, hours: [], now: new Date(2026, 9, 14, 12).getTime() })).toBeNull();
+  });
+
+  it('keeps submit blocked for a slot that already started', () => {
+    const p = page();
+    p.reserve.set({ date: '2026-10-14', time: '10:00', partySize: 2, contact: '09', note: '' });
+    expect(p.reserveProblem()).toContain('past');
+  });
+
+  it('blocks a day more than 90 days out', () => {
+    const p = page();
+    p.reserve.set({ date: '2027-01-15', time: '18:00', partySize: 2, contact: '09', note: '' });
+    expect(p.reserveProblem()).toContain('90');
+  });
+
+  it('blocks a day the restaurant is closed', () => {
+    const p = page();
+    p.place.set({ id: 'r1', name: 'A', hours: [{ startDay: 1, endDay: 1, opensAt: '09:00', closesAt: '17:00' }] } as any);
+    p.reserve.set({ date: '2026-10-18', time: '12:00', partySize: 2, contact: '09', note: '' });
+    expect(p.reserveProblem()).toContain('closed');
+  });
+
+  it('clamps the party stepper at 1 and 20', () => {
+    const p = page();
+    p.patchReserve({ partySize: 25 });
+    expect(p.reserve().partySize).toBe(20);
+    p.patchReserve({ partySize: 0 });
+    expect(p.reserve().partySize).toBe(1);
+  });
+
+  it('hides the Reserve button unless the owner turned reservations on', () => {
+    const p = page();
+    p.place.set({ id: 'r1', name: 'A' } as any);
+    expect(p.canReserve()).toBe(false);
+    p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
+    expect(p.canReserve()).toBe(true);
+  });
+
+  it('never offers a reservation on your own listing', () => {
+    const p = page();
+    p.place.set({ id: 'u1', name: 'Mine', reservationEnabled: true } as any);
+    expect(p.canReserve()).toBe(false);
+  });
+
+  it('keeps a second submit from posting twice', async () => {
+    let calls = 0;
+    await configure({ create: () => { calls++; return new Promise(() => {}); } });
+    const p = TestBed.createComponent(PlacePage).componentInstance;
+    p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
+    p.reserve.set({ date: '2026-10-19', time: '18:00', partySize: 2, contact: '09', note: '' });
+    void p.submitReserve();
+    await p.submitReserve();
+    expect(calls).toBe(1);
+  });
+
+  it('confirms with one line and reports a refusal instead of a success', async () => {
+    await configure({ create: () => Promise.reject({ code: 'permission-denied' }) });
+    const p = TestBed.createComponent(PlacePage).componentInstance;
+    p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
+    p.reserve.set({ date: '2026-10-19', time: '18:00', partySize: 2, contact: '09', note: '' });
+    await p.submitReserve();
+    expect(p.reserveOk()).toBe('');
+    expect(p.reserveErr()).not.toBe('');
   });
 });

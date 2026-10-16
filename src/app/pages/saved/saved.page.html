@@ -29,6 +29,10 @@
       <ion-icon name="search-outline"></ion-icon>
       <ion-label>Searches</ion-label>
     </ion-segment-button>
+    <ion-segment-button value="reservations">
+      <ion-icon name="calendar-outline"></ion-icon>
+      <ion-label>Reservations</ion-label>
+    </ion-segment-button>
   </ion-segment>
 
   @if (userData.error()) {
@@ -70,6 +74,37 @@
         }
       </ion-list>
     }
+  } @else if (view() === 'reservations') {
+    @if (reservations().length === 0) {
+      <app-empty message="No reservations yet." detail="Open a restaurant and tap Reserve to request a table." />
+    } @else {
+      <ion-list class="reservations">
+        @for (r of reservations(); track r.restaurantId + r.slotStart) {
+          <ion-item class="reservation-row">
+            <ion-label>
+              <h2>{{ r.restaurantName }}</h2>
+              <p>{{ slotLabel(r) }}</p>
+              <p>{{ statusLabel(r.status) }}</p>
+            </ion-label>
+            @if (canCancel(r)) {
+              <ion-button slot="end" size="small" fill="outline" color="danger"
+                          (click)="openCancel(r)" aria-label="Cancel reservation at {{ r.restaurantName }}">
+                Cancel
+              </ion-button>
+            }
+          </ion-item>
+        }
+      </ion-list>
+    }
+    @if (cancelErr()) { <p class="error">{{ cancelErr() }}</p> }
+    @if (cancelMsg()) { <p class="ok">{{ cancelMsg() }}</p> }
+    <ion-alert
+      [isOpen]="!!cancelTarget()"
+      header="Cancel this reservation?"
+      message="The restaurant will be notified."
+      [buttons]="cancelButtons"
+      (didDismiss)="cancelTarget.set(null)">
+    </ion-alert>
   } @else if (items().length === 0) {
     @if (view() === 'favorites') {
       <app-empty message="No favorites yet." detail="Tap the heart on any restaurant to save it here." />

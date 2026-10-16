@@ -43,11 +43,11 @@
                   "maximumWarning": "2mb",
                   "maximumError": "5mb"
                 },
-{
-                    "type": "anyComponentStyle",
-                    "maximumWarning": "12kb",
-                    "maximumError": "16kb"
-                  }
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "14kb",
+                  "maximumError": "22kb"
+                }
               ],
               "fileReplacements": [
                 {

@@ -2,20 +2,20 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList,
-  IonNote, IonTitle, IonToolbar,
+  IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  cameraOutline, diceOutline, heartOutline, helpCircleOutline, logOutOutline, mapOutline,
-  restaurantOutline, settingsOutline, shieldCheckmarkOutline,
-  shieldOutline, sparklesOutline, storefrontOutline,
+  calendarOutline, cameraOutline, diceOutline, heartOutline, helpCircleOutline, logOutOutline, mapOutline,
+  notificationsOutline, restaurantOutline, settingsOutline, shieldCheckmarkOutline,
+  shieldOutline, sparklesOutline, starOutline, storefrontOutline,
 } from 'ionicons/icons';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
 import { RestaurantService } from '../../services/restaurant.service';
 import { UserDataService } from '../../services/user-data.service';
 import { PhotoService, validateMenuPhoto } from '../../services/photo.service';
-import { LoaderComponent } from '../../components/loader/loader.component';
+import type { Place } from '../../models/place.model';
 
 @Component({
   selector: 'app-account',
@@ -23,7 +23,7 @@ import { LoaderComponent } from '../../components/loader/loader.component';
   styleUrls: ['account.page.scss'],
   imports: [
     IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent,
-    IonList, IonItem, IonLabel, IonNote, LoaderComponent,
+    IonList, IonItem, IonLabel,
   ],
 })
 export class AccountPage {
@@ -40,7 +40,11 @@ export class AccountPage {
   readonly notifications = inject(NotificationService);
   readonly signedIn = computed(() => !!this.auth.user());
   readonly savedCount = computed(() => this.userData.favorites().length);
-  readonly restaurantName = signal('');
+  readonly ownerPlace = signal<Place | null>(null);
+  readonly moderation = computed(() => {
+    const p = this.ownerPlace();
+    return p ? { status: p.status ?? 'approved', verified: !!p.verified } : null;
+  });
   readonly loading = signal(false);
   readonly err = signal('');
   readonly uploadingPhoto = signal(false);
@@ -52,10 +56,10 @@ export class AccountPage {
 
   constructor() {
     addIcons({
-      cameraOutline, diceOutline, heartOutline, helpCircleOutline, logOutOutline, mapOutline,
-      restaurantOutline, settingsOutline, shieldCheckmarkOutline,
-      shieldOutline, sparklesOutline, storefrontOutline,
-    });
+  calendarOutline, cameraOutline, diceOutline, heartOutline, helpCircleOutline, logOutOutline, mapOutline,
+  notificationsOutline, restaurantOutline, settingsOutline, shieldCheckmarkOutline,
+  shieldOutline, sparklesOutline, starOutline, storefrontOutline,
+});
   }
 
   async ionViewWillEnter() {
@@ -69,15 +73,16 @@ export class AccountPage {
     this.loading.set(true);
     try {
       const place = await this.restaurants.getById(this.auth.user()!.uid);
-      this.restaurantName.set(place?.name ?? '');
+      this.ownerPlace.set(place);
     } catch {
       this.err.set('Could not load your restaurant status.');
     }
     this.loading.set(false);
   }
 
-  go(path: string) {
-    this.router.navigateByUrl(path);
+  go(path: string, queryParams?: Record<string, string>) {
+    if (queryParams) this.router.navigate([path], { queryParams });
+    else this.router.navigateByUrl(path);
   }
 
   async changePhoto(event: Event) {

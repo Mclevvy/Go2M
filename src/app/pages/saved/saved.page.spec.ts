@@ -4,7 +4,9 @@ import { provideRouter } from '@angular/router';
 
 import { SavedPage } from './saved.page';
 import { UserDataService } from '../../services/user-data.service';
-import { Place } from '../../models/place.model';
+import { AuthService } from '../../services/auth.service';
+import { ReservationService } from '../../services/reservation.service';
+import { MyReservationRef, Place, reservationDocId } from '../../models/place.model';
 
 const place = (id: string, name: string): Place => ({
   id, name, address: 'Calapan', description: '', tags: ['Burgers'],
@@ -13,6 +15,8 @@ const place = (id: string, name: string): Place => ({
 
 const stub = () => ({
   favorites: signal<Place[]>([]),
+  dishFavorites: signal<any[]>([]),
+  myReservations: signal<MyReservationRef[]>([]),
   recentlyViewed: signal<Place[]>([]),
   searches: signal<string[]>([]),
   error: signal(''),
@@ -23,10 +27,15 @@ const stub = () => ({
 });
 
 describe('SavedPage', () => {
-  const setup = async (data: ReturnType<typeof stub>) => {
+  const setup = async (data: ReturnType<typeof stub>, cancel?: () => Promise<void>) => {
     await TestBed.configureTestingModule({
       imports: [SavedPage],
-      providers: [provideRouter([]), { provide: UserDataService, useValue: data }],
+      providers: [
+        provideRouter([]),
+        { provide: UserDataService, useValue: data },
+        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }) } },
+        { provide: ReservationService, useValue: { cancel: cancel ?? (() => Promise.resolve()) } },
+      ],
     }).compileComponents();
     return TestBed.createComponent(SavedPage);
   };
@@ -64,5 +73,67 @@ describe('SavedPage', () => {
     const spy = vi.spyOn(data, 'clearSearches');
     await page.clear();
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe('SavedPage reservations', () => {
+  const setup = async (data: ReturnType<typeof stub>, cancel?: () => Promise<void>) => {
+    await TestBed.configureTestingModule({
+      imports: [SavedPage],
+      providers: [
+        provideRouter([]),
+        { provide: UserDataService, useValue: data },
+        { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }) } },
+        { provide: ReservationService, useValue: { cancel: cancel ?? (() => Promise.resolve()) } },
+      ],
+    }).compileComponents();
+    return TestBed.createComponent(SavedPage);
+  };
+
+  // The pointer carries no id of its own: the doc id is the customer and the
+  // slot, derived with reservationDocId exactly as the account purge does.
+  const ref = (over: Partial<MyReservationRef> = {}): MyReservationRef => ({
+    restaurantId: 'r1', restaurantName: "Juan's Burger", partySize: 2,
+    slotStart: 1_000, slotEnd: 541_000, status: 'pending', createdAt: 1, updatedAt: 1, ...over,
+  });
+
+  it('offers cancel only for pending and approved bookings', async () => {
+    const fixture = await setup(stub());
+    const p = fixture.componentInstance;
+    expect(p.canCancel(ref({ status: 'pending' }))).toBe(true);
+    expect(p.canCancel(ref({ status: 'approved' }))).toBe(true);
+    expect(p.canCancel(ref({ status: 'declined' }))).toBe(false);
+    expect(p.canCancel(ref({ status: 'cancelled' }))).toBe(false);
+    expect(p.canCancel(ref({ status: 'completed' }))).toBe(false);
+  });
+
+  it('cancels through the alert and reports it', async () => {
+    const cancel = vi.fn(() => Promise.resolve());
+    const fixture = await setup(stub(), cancel);
+    const p = fixture.componentInstance;
+    const r = ref();
+    p.cancelTarget.set(r);
+    const destructive = p.cancelButtons.find(b => b.text === 'Cancel reservation') as { handler: () => boolean };
+    expect(destructive.handler()).toBe(true);
+    expect(cancel).toHaveBeenCalledWith('r1', reservationDocId('u1', 1_000));
+    await fixture.whenStable();
+    expect(p.cancelMsg()).toContain('cancelled');
+  });
+
+  it('keeps the booking when the cancellation is refused', async () => {
+    const cancel = vi.fn(() => Promise.reject({ code: 'permission-denied' }));
+    const fixture = await setup(stub(), cancel);
+    const p = fixture.componentInstance;
+    await p.cancelReservation(ref());
+    expect(p.cancelMsg()).toBe('');
+    expect(p.cancelErr()).not.toBe('');
+  });
+
+  it('shows the empty state when there are none', async () => {
+    const fixture = await setup(stub());
+    const p = fixture.componentInstance;
+    p.view.set('reservations');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No reservations yet.');
   });
 });
