@@ -165,14 +165,26 @@ service cloud.firestore {
       // own data regardless of disabled status. Writes keep isEnabled() so a
       // suspended account cannot accumulate new favourites or history.
 
+      // Saving is a customer action, so an owner (role == restaurant) is refused
+      // create and update on both save collections. Admins pass this untouched:
+      // their role is 'admin', not 'restaurant'.
+      //
+      // Reads and deletes deliberately stay open to an owner. load() queries both
+      // collections for every signed-in account and purgeOwnerFavorites() wipes an
+      // owner's saves once (plus the counter decrement and the favoritesPurged
+      // flag), so denying read would raise a permission-error banner on every
+      // owner session and leave the purge stuck retrying forever. An owner can
+      // therefore still read and delete their own saves, but cannot create one.
       match /favorites/{placeId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && isEnabled();
+        allow create, update: if isOwner(uid) && isEnabled()
+          && get(/databases/$(database)/documents/users/$(uid)).data.get('role', '') != 'restaurant';
       }
 
       match /dishFavorites/{key} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && isEnabled();
+        allow create, update: if isOwner(uid) && isEnabled()
+          && get(/databases/$(database)/documents/users/$(uid)).data.get('role', '') != 'restaurant';
       }
 
       match /history/{placeId} {
