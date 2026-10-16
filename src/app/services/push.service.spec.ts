@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// In-memory Firestore in the reservation.service.spec.ts style: paths are strings
+// and serverTimestamp() is a moving counter, so "updatedAt moved forward" is provable.
+const fs = vi.hoisted(() => ({
+  store: new Map<string, any>(),
+  clock: 0,
+}));
+
+vi.mock('firebase/firestore', () => ({
+  getFirestore: () => ({}), // src/app/firebase.ts calls it once at import
+  doc: (_db: unknown, ...p: string[]) => p.join('/'),
+  serverTimestamp: () => ++fs.clock,
+  setDoc: async (path: string, data: any) => void fs.store.set(path, data),
+  deleteDoc: async (path: string) => void fs.store.delete(path),
+}));
+
+const plugin = vi.hoisted(() => ({
+  isNative: true,
+  granted: true,
+  requestPermissions: vi.fn(),
+  listeners: {} as Record<string, (arg: any) => void>,
+}));
+
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => plugin.isNative } }));
+vi.mock('@capacitor/push-notifications', () => ({
+  PushNotifications: {
+    requestPermissions: plugin.requestPermissions,
+    addListener: (event: string, cb: (arg: any) => void) => {
+      plugin.listeners[event] = cb;
+      return Promise.resolve({ remove: vi.fn() });
+    },
+  },
+}));
+
+const TOKEN = 'fcm-token-1';
+
+describe('PushService', () => {
+  // `ng test` runs specs non-isolated, so a spec loaded before this one owns the
+  // cached @capacitor/* and firebase modules; reset the registry and import per test.
+  async function newService() {
+    const { PushService } = await import('./push.service');
+    return new PushService();
+  }
+
+  /** register() resolves only once the plugin hands over a token, so drive it. */
+  async function registerWithToken(uid: string, token = TOKEN) {
+    const push = await newService();
+    const done = push.register(uid);
+    plugin.listeners['registration']({ value: token });
+    await done;
+    return push;
+  }
+
+  beforeEach(() => {
+    vi.resetModules();
+    fs.store.clear();
+    fs.clock = 0;
+    plugin.isNative = true;
+    plugin.granted = true;
+    plugin.listeners = {};
+    plugin.requestPermissions.mockReset();
+    plugin.requestPermissions.mockImplementation(async () => ({ receive: plugin.granted ? 'granted' : 'denied' }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('writes the device doc with the exact shape when permission is granted', async () => {
+    const push = await registerWithToken('u1');
+
+    expect([...fs.store.keys()]).toEqual([`users/u1/devices/${TOKEN}`]);
+    expect(fs.store.get(`users/u1/devices/${TOKEN}`)).toEqual({
+      token: TOKEN,
+      platform: 'android',
+      createdAt: 1,
+      updatedAt: 2,
+    });
+    expect(push.bellOnly()).toBe(false);
+  });
+
+  it('denied permission writes nothing, sets bellOnly, warns once and never retries', async () => {
+    plugin.granted = false;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const push = await newService();
+
+    await push.register('u1');
+    // A second login must not re-prompt (no second request) or warn again.
+    await push.register('u1');
+
+    expect(fs.store.size).toBe(0);
+    expect(push.bellOnly()).toBe(true);
+    expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+    const said = warn.mock.calls.filter(c => String(c[0]).includes('[push]'));
+    expect(said.length).toBe(1);
+    expect(warn.mock.calls.flat().join(' ')).not.toContain(TOKEN);
+  });
+
+  it('refresh rewrites the same doc id with a later updatedAt', async () => {
+    const push = await registerWithToken('u1');
+    const first = fs.store.get(`users/u1/devices/${TOKEN}`) as any;
+
+    await push.refresh(TOKEN, 'u1');
+
+    expect([...fs.store.keys()]).toEqual([`users/u1/devices/${TOKEN}`]);
+    const second = fs.store.get(`users/u1/devices/${TOKEN}`) as any;
+    expect(second.updatedAt).toBeGreaterThan(first.updatedAt);
+  });
+
+  it('logout deletes the device doc and clears bellOnly', async () => {
+    const push = await registerWithToken('u1');
+    push.bellOnly.set(true);
+
+    await push.logout('u1');
+
+    expect(fs.store.size).toBe(0);
+    expect(push.bellOnly()).toBe(false);
+  });
+
+  it('stores a rotated token without a second permission prompt', async () => {
+    const push = await registerWithToken('u1', 'fcm-token-1');
+    const first = fs.store.get('users/u1/devices/fcm-token-1') as any;
+
+    plugin.listeners['registration']({ value: 'fcm-token-2' });
+    await vi.waitFor(() => expect(fs.store.has('users/u1/devices/fcm-token-2')).toBe(true));
+
+    expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+    const rotated = fs.store.get('users/u1/devices/fcm-token-2') as any;
+    expect(rotated.token).toBe('fcm-token-2');
+    expect(rotated.updatedAt).toBeGreaterThan(first.updatedAt);
+    // Logout wipes the token this device now holds; FCM prunes any older one.
+    await push.logout('u1');
+    expect(fs.store.has('users/u1/devices/fcm-token-2')).toBe(false);
+  });
+
+  it('writes nothing and never prompts on the web, where there is no FCM', async () => {
+    plugin.isNative = false;
+
+    await (await newService()).register('u1');
+
+    expect(fs.store.size).toBe(0);
+    expect(plugin.requestPermissions).not.toHaveBeenCalled();
+  });
+});

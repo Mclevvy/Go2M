@@ -1,0 +1,99 @@
+import { Injectable, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from '../firebase';
+
+// FCM never registers without google-services.json, and a waiter that never
+// settles would hang whoever awaits register().
+const REGISTRATION_TIMEOUT_MS = 15_000;
+
+/**
+ * FCM device tokens for the current user, stored at users/{uid}/devices/{token}.
+ *
+ * The bell (users/{uid}/notifications) carries every notification either way, so
+ * every method here is best-effort: a failure warns once and never throws.
+ */
+@Injectable({ providedIn: 'root' })
+export class PushService {
+  /** Denied this session: the bell carries everything and the prompt never returns. */
+  readonly bellOnly = signal(false);
+
+  private token: string | null = null;
+  private uid: string | null = null;
+  private waiters: ((token: string | null) => void)[] = [];
+
+  constructor() {
+    // The plugin reports first registration and token rotation through the same
+    // listener, so one listener serves both.
+    PushNotifications.addListener('registration', ({ value }) => {
+      const rotated = this.token !== null && this.token !== value;
+      this.token = value;
+      this.waiters.splice(0).forEach(resolve => resolve(value));
+      if (rotated && this.uid) void this.refresh(value, this.uid);
+    });
+  }
+
+  /** Prompt once (Android 13+), then store the token the plugin hands over. */
+  async register(uid: string): Promise<void> {
+    if ((await this.requestPermission()) !== 'granted') return;
+    const token = await this.registration();
+    if (!token) return;
+    this.uid = uid;
+    await this.write(token, uid);
+  }
+
+  /** FCM issued a new token: rewrite the device doc so pushes follow the device. */
+  async refresh(token: string, uid: string): Promise<void> {
+    if (this.bellOnly()) return;
+    await this.write(token, uid);
+  }
+
+  /** Sign out: drop this device's doc so the next account never inherits it. */
+  async logout(uid: string): Promise<void> {
+    this.bellOnly.set(false);
+    const token = this.token;
+    this.token = null;
+    this.uid = null;
+    if (!token) return;
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'devices', token));
+    } catch (e: any) {
+      // A leftover doc only costs one failed send; the Worker prunes it.
+      console.warn('[push] could not delete the device doc', e?.code);
+    }
+  }
+
+  async requestPermission(): Promise<'granted' | 'denied'> {
+    // Web has no FCM, and a denial is final for the session: never ask twice.
+    if (!Capacitor.isNativePlatform() || this.bellOnly()) return 'denied';
+    const { receive } = await PushNotifications.requestPermissions();
+    if (receive === 'granted') return 'granted';
+    this.bellOnly.set(true);
+    console.warn('[push] notifications denied, staying bell-only');
+    return 'denied';
+  }
+
+  private registration(): Promise<string | null> {
+    if (this.token) return Promise.resolve(this.token);
+    return new Promise(resolve => {
+      this.waiters.push(resolve);
+      setTimeout(() => resolve(null), REGISTRATION_TIMEOUT_MS);
+    });
+  }
+
+  private async write(token: string, uid: string): Promise<void> {
+    try {
+      await setDoc(doc(db, 'users', uid, 'devices', token), {
+        token,
+        platform: 'android',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (e: any) {
+      // Logged by code only: a Firestore error carries the path, and the path ends
+      // in the token.
+      console.warn('[push] could not store the device doc', e?.code);
+    }
+  }
+}

@@ -273,6 +273,24 @@ service cloud.firestore {
           && request.resource.data.link is string
           && request.resource.data.link.size() <= 200;
       }
+
+      // ---- push device tokens
+      // One doc per FCM token this device owns. The Worker sends with a service
+      // account, so nothing else may read or list the box: list is denied outright
+      // and a write is pinned to the exact four keys, the 'android' platform and a
+      // token short enough to be one.
+      match /devices/{tokenId} {
+        allow get: if isOwner(uid);
+        allow list: if false;
+        allow delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isEnabled()
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'createdAt', 'updatedAt'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() <= 256
+          && request.resource.data.platform == 'android'
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt is timestamp;
+      }
     }
 
     // ----------------------------------------------------------- restaurants
