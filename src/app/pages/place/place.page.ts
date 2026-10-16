@@ -17,7 +17,7 @@ import {
   aspectIsPublic, MenuItem, Place, REPORT_REASONS, Review, REVIEW_TAGS, ReviewDraft,
   canReviewListing, reviewAverages, reviewTagIcon, DishFavorite,
   MAX_REVIEW_PHOTOS, reviewPhotos,
-  clampPartySize, reservationProblem, reservationSlotStart, RESERVATION_WINDOW_DAYS,
+  clampPartySize, reservationProblem, reservationSlotEnd, reservationSlotStart, RESERVATION_WINDOW_DAYS,
 } from '../../models/place.model';
 import { describeOpeningHours } from '../../models/hours.util';
 import { timeAgo } from '../../models/notification.model';
@@ -43,6 +43,9 @@ export type PlaceTab = 'menu' | 'reviews' | 'about';
 
 const PROFILE_UNREADABLE =
   'Your profile could not be read, which blocks all writes. Sign out, then sign back in to repair it.';
+
+/** How long the "Request sent" confirmation reads before the sheet closes itself. */
+export const RESERVE_CLOSE_DELAY_MS = 1200;
 
 /**
  * Turns a failed review write into something actionable.
@@ -319,21 +322,41 @@ export class PlacePage implements OnInit {
     const place = this.place()!;
     const user = this.auth.user()!;
     const draft = this.reserve();
+    // Overlap guard: same customer, same restaurant, live booking, intersecting
+    // slot. Different doc ids, so the deterministic {uid}_{slotStart} id cannot
+    // catch this, and the rules have no collection queries to catch it either —
+    // hence client-side, and hence no rules change. A tampered client can bypass
+    // it; the owner eyeballs clashes (v1 capacity model). Abutting slots
+    // (end == start) are back-to-back, not overlapping.
+    const slotStart = reservationSlotStart(draft.date, draft.time)!;
+    const slotEnd = reservationSlotEnd(slotStart);
+    // The flag goes up before the guard read: the second tap of a double
+    // submit lands while the first is still awaiting listMine, and must drop.
     this.reserving.set(true);
     try {
+      const clash = (await this.reservations.listMine(user.uid)).some(r =>
+        r.restaurantId === place.id
+        && (r.status === 'pending' || r.status === 'approved')
+        && slotStart < r.slotEnd && r.slotStart < slotEnd);
+      if (clash) {
+        this.reserveErr.set('You already have a booking at this restaurant around that time. Pick a different time.');
+        return;
+      }
       await this.reservations.create({
         restaurantId: place.id,
         customerUid: user.uid,
         customerName: this.auth.displayName(),
         contact: draft.contact,
         partySize: draft.partySize,
-        slotStart: reservationSlotStart(draft.date, draft.time)!,
+        slotStart,
         note: draft.note,
       });
       this.reserveErr.set('');
       this.reserveOk.set('Request sent. The restaurant will confirm.');
-      // The sheet stays open so the confirmation above is actually seen; it
-      // closes through its own close button, and openReserve clears the line.
+      // The confirmation must read before the sheet goes away, so the close is
+      // deferred past it through the same closeReserve (which itself defers, so
+      // this tap can never leak through to the Reserve button underneath).
+      setTimeout(() => this.closeReserve(), RESERVE_CLOSE_DELAY_MS);
     } catch (e) {
       this.reserveOk.set('');
       this.reserveErr.set(reservePostError(e));

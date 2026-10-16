@@ -4,8 +4,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
-  clampPartySize, docToReservation, Reservation, reservationDocId, reservationSlotEnd,
-  ReservationStatus,
+  clampPartySize, docToMyReservationRef, docToReservation, MyReservationRef, Reservation,
+  reservationDocId, reservationSlotEnd, ReservationStatus,
 } from '../models/place.model';
 import { AuthService } from './auth.service';
 import { NotificationService } from './notification.service';
@@ -199,6 +199,23 @@ export class ReservationService {
         .sort((a, b) => a.slotStart - b.slotStart);
     } catch (e) {
       console.warn('[reservation] could not list reservations for', restaurantId, (e as { code?: string })?.code ?? 'unknown');
+      return [];
+    }
+  }
+
+  /**
+   * The customer's own pointers, earliest slot first. Fail-open like
+   * getForRestaurant: a refused read must not block a new request, and the
+   * create rules still guard the write.
+   */
+  async listMine(uid: string): Promise<MyReservationRef[]> {
+    try {
+      const snap = await getDocs(collection(db, 'users', uid, 'myReservations'));
+      return snap.docs
+        .map(d => docToMyReservationRef(d.id, d.data()))
+        .sort((a, b) => a.slotStart - b.slotStart);
+    } catch (e) {
+      console.warn('[reservation] could not list my reservations for', uid, (e as { code?: string })?.code ?? 'unknown');
       return [];
     }
   }

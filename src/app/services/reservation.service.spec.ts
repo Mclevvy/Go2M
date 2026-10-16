@@ -1,8 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
 import { DEFAULT_SLOT_MINUTES, reservationDocId } from '../models/place.model';
 import {
   ReservationInput, reservationPayload, reservationPointerPayload, reservationTransitionError,
 } from './reservation.service';
+
+// In-memory Firestore for listMine, in the account.service.spec.ts style: paths
+// are strings, reads filter by collection prefix, and failReads refuses them.
+const fs = vi.hoisted(() => ({ store: new Map<string, any>(), failReads: false }));
+
+vi.mock('firebase/firestore', () => ({
+  getFirestore: () => ({}), // src/app/firebase.ts calls it once at import
+  collection: (_db: unknown, ...p: string[]) => p.join('/'),
+  doc: (_db: unknown, ...p: string[]) => p.join('/'),
+  getDoc: async () => ({ exists: () => false }),
+  getDocs: async (path: string) => {
+    if (fs.failReads) throw { code: 'permission-denied' };
+    return {
+      docs: [...fs.store.entries()]
+        .filter(([k]) => k.startsWith(`${path}/`))
+        .map(([k, v]) => ({ id: k.slice(path.length + 1), data: () => v })),
+    };
+  },
+  serverTimestamp: () => 1,
+  updateDoc: async () => {},
+  writeBatch: () => ({ set: () => {}, update: () => {}, delete: () => {}, commit: async () => {} }),
+}));
 
 describe('reservationPayload', () => {
   const now = 1_000_000;
@@ -136,5 +159,56 @@ describe('reservationPointerPayload', () => {
       slotStart: 1_000, slotEnd: 541_000, status: 'pending', createdAt: 500, updatedAt: 500,
     });
     expect('contact' in pointer).toBe(false);
+  });
+});
+
+describe('ReservationService.listMine', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    fs.store.clear();
+    fs.failReads = false;
+  });
+
+  // `ng test` runs specs non-isolated, so a spec loaded before this one owns the
+  // cached firebase modules; reset the registry and import the service per test,
+  // and take the injected services from that same fresh graph (account.spec pattern).
+  async function newReservationService() {
+    const [
+      { ReservationService }, { AuthService }, { NotificationService }, { RestaurantService },
+    ] = await Promise.all([
+      import('./reservation.service'),
+      import('./auth.service'),
+      import('./notification.service'),
+      import('./restaurant.service'),
+    ]);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: {} },
+        { provide: NotificationService, useValue: {} },
+        { provide: RestaurantService, useValue: {} },
+      ],
+    });
+    return TestBed.inject(ReservationService);
+  }
+
+  const pointer = (over: any = {}) => ({
+    restaurantId: 'r1', restaurantName: 'A', partySize: 2,
+    slotStart: 10, slotEnd: 100, status: 'pending', createdAt: 1, updatedAt: 1, ...over,
+  });
+
+  it('returns the caller pointers earliest slot first, and nobody elses', async () => {
+    fs.store.set('users/u1/myReservations/u1_30', pointer({ slotStart: 30, slotEnd: 130 }));
+    fs.store.set('users/u1/myReservations/u1_10', pointer({ slotStart: 10, slotEnd: 110 }));
+    fs.store.set('users/u2/myReservations/u2_10', pointer({ slotStart: 10, slotEnd: 110 }));
+
+    const list = await (await newReservationService()).listMine('u1');
+
+    expect(list.map(r => r.slotStart)).toEqual([10, 30]);
+    expect(list[0].restaurantId).toBe('r1');
+  });
+
+  it('returns [] when the read is refused, so a new request is never blocked', async () => {
+    fs.failReads = true;
+    expect(await (await newReservationService()).listMine('u1')).toEqual([]);
   });
 });

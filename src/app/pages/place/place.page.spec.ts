@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { PlacePage, initialReservationDraft, reservePostError, reviewPostError, reviewsLoadError } from './place.page';
+import { PlacePage, initialReservationDraft, reservePostError, reviewPostError, reviewsLoadError, RESERVE_CLOSE_DELAY_MS } from './place.page';
 import { AuthService } from '../../services/auth.service';
 import { AnalyticsService } from '../../services/analytics.service';
 import { LocationService } from '../../services/location.service';
@@ -10,7 +10,7 @@ import { PhotoService } from '../../services/photo.service';
 import { RestaurantService } from '../../services/restaurant.service';
 import { ReservationService } from '../../services/reservation.service';
 import { UserDataService } from '../../services/user-data.service';
-import { ASPECT_MIN_RATINGS, reservationProblem } from '../../models/place.model';
+import { ASPECT_MIN_RATINGS, reservationProblem, reservationSlotEnd, reservationSlotStart } from '../../models/place.model';
 
 const authStub = () => ({
   user: signal<any>({ uid: 'u1' }),
@@ -29,6 +29,12 @@ const authStub = () => ({
 const review = (over: any = {}) => ({
   id: 'r1', authorId: 'u', authorName: 'Ana', rating: 4,
   tags: [], comment: '', photo: '', createdAt: 1, editCount: 0, ...over,
+});
+
+/** A myReservations pointer for the overlap-guard tests. */
+const myRef = (over: any = {}) => ({
+  id: 'u1_1', restaurantId: 'r1', restaurantName: 'A', partySize: 2,
+  slotStart: 1_000, slotEnd: 2_000, status: 'pending', createdAt: 1, updatedAt: 1, ...over,
 });
 
 /** A listing whose stored aggregate is ahead of its review documents. */
@@ -53,6 +59,7 @@ function configure(serviceOverrides: Record<string, unknown> = {}) {
       { provide: ReservationService, useValue: {
         create: (serviceOverrides as Record<string, any>)['create'] ?? (() => Promise.resolve({} as any)),
         cancel: () => Promise.resolve(),
+        listMine: (serviceOverrides as Record<string, any>)['listMine'] ?? (() => Promise.resolve([])),
       } },
       { provide: LocationService, useValue: { getPosition: () => Promise.resolve({ lat: 0, lng: 0 }) } },
       { provide: PhotoService, useValue: { uploadReviewPhotos: () => Promise.resolve([]) } },
@@ -491,7 +498,7 @@ describe('PlacePage reservation sheet', () => {
     expect(p.reserveErr()).not.toContain('(');
   });
 
-  it('leaves the sheet open showing the confirmation after a successful submit', async () => {
+  it('shows the confirmation briefly, then closes the sheet on its own', async () => {
     const fixture = TestBed.createComponent(PlacePage);
     const p = fixture.componentInstance;
     await p.ngOnInit();
@@ -506,5 +513,76 @@ describe('PlacePage reservation sheet', () => {
     expect(p.reserveOpen()).toBe(true);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.reserve-content .ok')?.textContent).toContain('Request sent');
+    // The auto-close fires RESERVE_CLOSE_DELAY_MS later; with it removed this
+    // final assertion fails (the sheet stays open), so the test is not vacuous.
+    await new Promise(r => setTimeout(r, RESERVE_CLOSE_DELAY_MS + 150));
+    await new Promise(r => setTimeout(r));
+    expect(p.reserveOpen()).toBe(false);
+  });
+
+  it('refuses a slot overlapping a live booking at the same restaurant', async () => {
+    let calls = 0;
+    const date = plusDays(3);
+    const start = reservationSlotStart(date, '18:00')!;
+    await configure({
+      create: () => { calls++; return Promise.resolve({} as any); },
+      listMine: () => Promise.resolve([myRef({
+        slotStart: start + 30 * 60_000, slotEnd: start + 120 * 60_000, status: 'pending',
+      })]),
+    });
+    const p = TestBed.createComponent(PlacePage).componentInstance;
+    p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
+    p.reserve.set({ date, time: '18:00', partySize: 2, contact: '09', note: '' });
+    p.reserveOpen.set(true);
+    await p.submitReserve();
+    expect(calls).toBe(0);
+    expect(p.reserveOk()).toBe('');
+    // Friendly copy: no Firestore code may leak into it.
+    expect(p.reserveErr()).toContain('already have a booking');
+    expect(p.reserveErr()).not.toContain('(');
+    expect(p.reserveOpen()).toBe(true);
+  });
+
+  it('ignores finished bookings and other restaurants when checking overlap', async () => {
+    let calls = 0;
+    const date = plusDays(3);
+    const start = reservationSlotStart(date, '18:00')!;
+    const end = reservationSlotEnd(start);
+    await configure({
+      create: () => { calls++; return Promise.resolve({} as any); },
+      listMine: () => Promise.resolve([
+        myRef({ slotStart: start, slotEnd: end, status: 'completed' }),
+        myRef({ slotStart: start, slotEnd: end, status: 'cancelled' }),
+        myRef({ slotStart: start, slotEnd: end, status: 'declined' }),
+        myRef({ restaurantId: 'r2', slotStart: start, slotEnd: end, status: 'approved' }),
+      ]),
+    });
+    const p = TestBed.createComponent(PlacePage).componentInstance;
+    p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
+    p.reserve.set({ date, time: '18:00', partySize: 2, contact: '09', note: '' });
+    await p.submitReserve();
+    expect(calls).toBe(1);
+    expect(p.reserveOk()).toContain('Request sent');
+  });
+
+  it('allows back-to-back slots that only touch at the edge', async () => {
+    let calls = 0;
+    const date = plusDays(3);
+    const start = reservationSlotStart(date, '18:00')!;
+    const end = reservationSlotEnd(start);
+    await configure({
+      create: () => { calls++; return Promise.resolve({} as any); },
+      listMine: () => Promise.resolve([
+        // Ends exactly when the new slot starts; starts exactly when it ends.
+        myRef({ slotStart: start - 90 * 60_000, slotEnd: start, status: 'approved' }),
+        myRef({ slotStart: end, slotEnd: end + 90 * 60_000, status: 'pending' }),
+      ]),
+    });
+    const p = TestBed.createComponent(PlacePage).componentInstance;
+    p.place.set({ id: 'r1', name: 'A', reservationEnabled: true } as any);
+    p.reserve.set({ date, time: '18:00', partySize: 2, contact: '09', note: '' });
+    await p.submitReserve();
+    expect(calls).toBe(1);
+    expect(p.reserveOk()).toContain('Request sent');
   });
 });
