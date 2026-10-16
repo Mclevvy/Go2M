@@ -455,7 +455,7 @@
                     [ngModel]="reserve().date" (ngModelChange)="patchReserve({ date: $event })"
                     aria-label="Reservation date"></ion-datetime>
 
-      <ion-input type="time" label="Time" labelPlacement="floating" fill="outline"
+      <ion-input type="time" label="Time" labelPlacement="stacked" fill="outline"
                  [ngModel]="reserve().time" (ngModelChange)="patchReserve({ time: $event })"></ion-input>
 
       <div class="party-row">
