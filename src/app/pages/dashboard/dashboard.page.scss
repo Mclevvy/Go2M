@@ -221,6 +221,19 @@
 
 .dates { font-size: 12px; color: var(--ion-color-medium); }
 
+// Promo Starts/Ends pickers share one .dates-row and can shrink to ~150px each,
+// where a 7-column grid leaves ~15px cells but Ionic's day button is a fixed
+// 42px (md) / 40px (ios) disc that bleeds over neighbour numbers. Fluid disc:
+// fill the cell, cap at Ionic's 42px, stay circular. Sizing only — no colours,
+// nav arrows and other pickers untouched; colour-agnostic so light + dark agree.
+#section-promotions .dates-row ion-datetime::part(calendar-day) {
+  width: 100%;
+  min-width: 0;
+  max-width: 42px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-bottom: 16px; }
 
 .kpi {
