@@ -146,8 +146,10 @@ async function accessToken(env: Env): Promise<string> {
 
 // ---------- Firestore REST ----------
 
-const deviceCollection = (env: Env, uid: string) =>
-  `https://firestore.googleapis.com/v1/projects/${env.FCM_PROJECT_ID}/databases/(default)/documents/users/${enc(uid)}/devices`;
+const FIRESTORE = 'https://firestore.googleapis.com/v1';
+const DOCS = (env: Env) => `projects/${env.FCM_PROJECT_ID}/databases/(default)/documents`;
+
+const deviceCollection = (env: Env, uid: string) => `${FIRESTORE}/${DOCS(env)}/users/${enc(uid)}/devices`;
 
 const bearer = async (env: Env) => ({ Authorization: `Bearer ${await accessToken(env)}` });
 
@@ -164,6 +166,60 @@ async function listDevices(env: Env, uid: string): Promise<{ id: string; token: 
 async function deleteDevice(env: Env, uid: string, id: string): Promise<void> {
   const res = await fetch(`${deviceCollection(env, uid)}/${enc(id)}`, { method: 'DELETE', headers: await bearer(env) });
   if (!res.ok && res.status !== 404) throw new Error(`prune_http_${res.status}`);
+}
+
+const equals = (fieldPath: string, value: object) => ({ fieldFilter: { field: { fieldPath }, op: 'EQUAL', value } });
+
+/**
+ * True when the recipient has an unread inbox doc for exactly this event. The
+ * Worker never invents a notification: a push with no inbox doc behind it is a
+ * caller's fabrication, so it is rejected instead of delivered.
+ *
+ * Race: notify() writes the inbox doc and only then fires this POST (Task 3
+ * keeps that order), so the doc is committed before the query runs. An ordering
+ * that ever reversed would surface as a 400 here, not as a silent send.
+ */
+async function inboxBacked(env: Env, payload: any): Promise<boolean> {
+  const res = await fetch(`${FIRESTORE}/${DOCS(env)}:runQuery`, {
+    method: 'POST',
+    headers: { ...(await bearer(env)), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ parent: `${DOCS(env)}/users/${enc(payload.to)}`, collectionId: 'notifications' }],
+        where: {
+          compositeFilter: {
+            op: 'AND',
+            filters: [equals('kind', { stringValue: payload.kind }), equals('link', { stringValue: payload.link }), equals('read', { booleanValue: false })],
+          },
+        },
+        limit: 1,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`inbox_http_${res.status}`);
+  // runQuery streams RunQueryResponse objects back to back — not a JSON array.
+  return parseStream(await res.text()).some(row => row?.document);
+}
+
+function parseStream(text: string): any[] {
+  const rows: any[] = [];
+  let depth = 0;
+  let start = 0;
+  let quoted = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      // Depth counting must ignore braces inside string values, or a title
+      // like `a } b` would end the object early.
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === '{' && depth++ === 0) start = i;
+    else if (char === '}' && --depth === 0) rows.push(JSON.parse(text.slice(start, i + 1)));
+  }
+  return rows;
 }
 
 // ---------- FCM HTTP v1 ----------
@@ -226,6 +282,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json(400, { error: 'bad_payload' });
   }
   if (invalid(payload)) return json(400, { error: 'bad_payload' });
+
+  // The push must be backed by a real inbox doc for this recipient — checked
+  // before the caps so a fabricated event spends neither quota nor a device.
+  let backed: boolean;
+  try {
+    backed = await inboxBacked(env, payload);
+  } catch (e) {
+    console.warn('[push] inbox check failed', codeOf(e));
+    return json(500, { error: 'upstream' });
+  }
+  if (!backed) return json(400, { error: 'bad_payload' });
 
   const uid: string = payload.to;
   const buckets: [string, number][] = payload.kind === 'promotion' ? [[`push:${uid}:promotion`, CAP_PROMOTION]] : [];

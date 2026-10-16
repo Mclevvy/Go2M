@@ -66,8 +66,11 @@ class FakeKV {
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-/** Routes the five upstream calls the Worker makes; records what it asked for. */
-function install(options: { devices?: { id: string; token: string }[]; listStatus?: number; deleteStatus?: number; send?: (token: string) => { status: number; body: any } } = {}) {
+/** Fixture inbox contents: 'empty', or a doc overriding only what differs from the request. */
+type Inbox = 'empty' | { kind?: string; link?: string; read?: boolean };
+
+/** Routes the upstream calls the Worker makes; records what it asked for. */
+function install(options: { devices?: { id: string; token: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any } } = {}) {
   const deleted: string[] = [];
   const messages: { token: string; title: string; body: string; data: any }[] = [];
   const tokenHeaders: (string | undefined)[] = [];
@@ -80,6 +83,10 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
       if (url.startsWith('https://oauth2.googleapis.com/token')) return json(200, { access_token: ACCESS, expires_in: 3600 });
       if (url.startsWith('https://firestore.googleapis.com')) {
         tokenHeaders.push(init?.headers?.Authorization);
+        if (url.endsWith(':runQuery')) {
+          if (options.inboxStatus && options.inboxStatus !== 200) return json(options.inboxStatus, { error: { status: 'UNAVAILABLE' } });
+          return inboxStream(JSON.parse(init.body).structuredQuery, options.inbox);
+        }
         if (method === 'DELETE') {
           deleted.push(url);
           return json(options.deleteStatus ?? 200, {});
@@ -105,11 +112,36 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
   return { deleted, messages, tokenHeaders };
 }
 
+/**
+ * Applies the equality filters the Worker actually sent to a fixture inbox and
+ * answers in runQuery's real framing: RunQueryResponse objects back to back, no
+ * enclosing array, each document followed by a summary row.
+ */
+function inboxStream(query: any, fixture: Inbox = {}) {
+  if (fixture === 'empty') return new Response('', { status: 200 });
+  const filters = query.where.compositeFilter.filters.map((f: any) => [f.fieldFilter.field.fieldPath, Object.values(f.fieldFilter.value)[0]]);
+  // Default: notify() wrote this exact event to the inbox first, same strings.
+  const want = { kind: inflight.kind, link: inflight.link, read: false, ...fixture };
+  const doc: Record<string, any> = { ...want, title: 'a } brace " and a \\ quote' };
+  const document = filters.every(([path, value]: [string, any]) => doc[path] === value)
+    ? {
+        name: `projects/${PROJECT}/databases/(default)/documents/users/${UID}/notifications/n1`,
+        fields: Object.fromEntries(Object.entries(doc).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v }])),
+      }
+    : undefined;
+  const summary = JSON.stringify({ readTime: '2026-10-16T00:00:00Z' });
+  return new Response(document ? JSON.stringify({ document, readTime: '2026-10-16T00:00:00Z' }) + summary : summary, { status: 200 });
+}
+
 function env(over: Partial<Env> = {}): Env {
   return { PUSH_KV: new FakeKV(), FCM_PROJECT_ID: PROJECT, FCM_SERVICE_ACCOUNT_JSON: serviceAccount, ...over };
 }
 
+/** The payload currently in flight, so the Firestore stubs can mimic the app's prior inbox write. */
+let inflight: any = {};
+
 async function post(body: unknown, over: Partial<Env> = {}, auth: string | null = null) {
+  inflight = (body ?? {}) as any;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
   else if (auth) headers.Authorization = auth;
@@ -254,6 +286,61 @@ describe('POST /push', () => {
     expect(dump()).not.toContain(BODY);
     expect(dump()).not.toContain(UID);
     expect(dump()).not.toContain('not-json'); // a malformed secret must not echo itself
+  });
+});
+
+describe('POST /push inbox binding', () => {
+  it('sends when a matching UNREAD inbox doc exists for the recipient', async () => {
+    const { messages } = install();
+    const kv = new FakeKV();
+    const res = await post(push, { PUSH_KV: kv });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
+    expect(messages).toHaveLength(1);
+    expect(kv.store.get(`push:${UID}`)).toBe('1'); // a real event spends quota
+  });
+
+  it('400s and spends nothing when no inbox doc matches (no send, no quota burn)', async () => {
+    const kv = new FakeKV();
+    const { messages, deleted } = install({ inbox: 'empty' });
+    const res = await post(push, { PUSH_KV: kv });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'bad_payload' });
+    expect(messages).toEqual([]);
+    expect(deleted).toEqual([]);
+    expect(kv.store.size).toBe(0);
+  });
+
+  it('400s on a kind, link or read mismatch', async () => {
+    for (const fixture of [{ kind: 'system' }, { link: '/somewhere/else' }, { read: true }] as Inbox[]) {
+      const kv = new FakeKV();
+      const { messages } = install({ inbox: fixture });
+      const res = await post(push, { PUSH_KV: kv });
+      expect(res.status, JSON.stringify(fixture)).toBe(400);
+      expect(await res.json()).toEqual({ error: 'bad_payload' });
+      expect(messages, JSON.stringify(fixture)).toEqual([]);
+      expect(kv.store.size, JSON.stringify(fixture)).toBe(0);
+    }
+  });
+
+  it('500s (never 400s) when the inbox check itself fails', async () => {
+    const kv = new FakeKV();
+    const { messages } = install({ inboxStatus: 503 });
+    const res = await post(push, { PUSH_KV: kv });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'upstream' });
+    expect(messages).toEqual([]);
+    expect(kv.store.size).toBe(0);
+  });
+
+  it('checks the inbox before the caps: a rejected event cannot exhaust the quota', async () => {
+    const kv = new FakeKV();
+    install({ inbox: 'empty' });
+    for (let i = 0; i < 40; i++) expect((await post(push, { PUSH_KV: kv })).status).toBe(400);
+    expect(kv.store.size).toBe(0);
+    // The same quota still has all 20 slots for a real event.
+    install();
+    expect((await post(push, { PUSH_KV: kv })).status).toBe(200);
   });
 });
 

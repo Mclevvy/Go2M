@@ -56,6 +56,7 @@ No cross-user read/list. Other users' (and admins') device docs unreachable. `no
 Endpoint: `POST /push` with body `{ to, kind, title, body, link }`, header `Authorization: Bearer <Firebase ID token>`.
 
 - Verify ID token via Google JWKS (`iss`/`aud` = `go2m-71c83`, `exp`).
+- Inbox binding: before sending, verify a matching UNREAD inbox doc exists for `to` (Firestore REST `runQuery` on `users/{uid}/notifications`, `read == false` + matching `kind` and `link`). No match → `400`, no FCM send and no quota spent. Check runs after payload validation, before the rate caps.
 - `kind` must be in 7-kind allowlist else `400`.
 - `to` = recipient uid (string), `title` ≤ 120, `body` ≤ 400, `link` ≤ 200.
 - Rate cap: 20/hr per recipient via Workers KV (`kv.put` counter with TTL 3600s; read-before-increment; returns `429` when exceeded). Per-kind cap on `promotion` = 5/hr within the same bucket (query param via separate counter `push:{uid}:promotion`).
@@ -84,6 +85,7 @@ Endpoint: `POST /push` with body `{ to, kind, title, body, link }`, header `Auth
 - Logout wipes token doc (`deleteDoc`).
 - Uninstall pruning via FCM `NotRegistered`.
 - Missing env (`pushWorkerUrl`) in dev → skip push silently.
+- Inbox-write order is load-bearing: `notify()` writes the inbox doc first, then fires the push POST. The Worker matches against that committed doc, so a push never arrives ahead of its bell entry; a reversed order would show up as a Worker `400`, which is swallowed like any other push failure.
 - Permission prompt (Android 13+): runtime request on first notify-eligible screen or login; denied → never prompt again this session, store bell-only flag.
 - Out-of-bell (no person logged in / no recipient) → `notify()` early returns unchanged.
 
