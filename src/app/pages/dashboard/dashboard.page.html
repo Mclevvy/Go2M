@@ -362,10 +362,12 @@
         <ion-input label="Terms" labelPlacement="floating" fill="none" maxlength="140"
                    [ngModel]="newPromo().terms" (ngModelChange)="patchPromo({ terms: $event })"></ion-input>
         <div class="dates-row">
-          <ion-datetime label="Starts" labelPlacement="stacked" fill="none" presentation="date"
+          <!-- size="cover": fixed (max-width 350px) caps each picker and leaves a
+            gutter at desktop widths; cover lets flex:1 1 140px fill the row. -->
+          <ion-datetime label="Starts" labelPlacement="stacked" fill="none" presentation="date" size="cover"
                         [value]="toIso(newPromo().startAt)"
                         (ionChange)="patchPromo({ startAt: toMs($any($event).detail.value) })"></ion-datetime>
-          <ion-datetime label="Ends" labelPlacement="stacked" fill="none" presentation="date"
+          <ion-datetime label="Ends" labelPlacement="stacked" fill="none" presentation="date" size="cover"
                         [value]="toIso(newPromo().endAt)"
                         (ionChange)="patchPromo({ endAt: toMs($any($event).detail.value) })"></ion-datetime>
         </div>
