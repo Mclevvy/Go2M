@@ -3,6 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { PlacePage, initialReservationDraft, reservePostError, reviewPostError, reviewsLoadError, RESERVE_CLOSE_DELAY_MS } from './place.page';
+import { Share } from '@capacitor/share';
+
+vi.mock('@capacitor/share', () => ({ Share: { share: vi.fn() } }));
+
+const shareFn = () => Share.share as unknown as ReturnType<typeof vi.fn>;
 import { AuthService } from '../../services/auth.service';
 import { AnalyticsService } from '../../services/analytics.service';
 import { LocationService } from '../../services/location.service';
@@ -662,5 +667,43 @@ describe('PlacePage reservation sheet', () => {
     await p.submitReserve();
     expect(calls).toBe(1);
     expect(p.reserveOk()).toContain('Request sent');
+  });
+});
+
+describe('PlacePage share', () => {
+  beforeEach(async () => { await configure(); });
+
+  const page = () => TestBed.createComponent(PlacePage).componentInstance;
+
+  afterEach(() => { vi.clearAllMocks(); });
+
+  it('shares title, text, url and an Android dialog title on native', async () => {
+    shareFn().mockResolvedValue({});
+    const p = page();
+    p.place.set(staleAggregatePlace({ name: 'A', tags: ['sisig'] }) as any);
+    await p.share();
+    expect(shareFn()).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'A',
+      text: expect.stringContaining('sisig'),
+      url: expect.stringContaining('/tabs/place/r1'),
+      dialogTitle: 'A',
+    }));
+  });
+
+  it('shares text only when the listing has no id to link', async () => {
+    shareFn().mockResolvedValue({});
+    const p = page();
+    p.place.set(staleAggregatePlace({ id: '', name: 'A' }) as any);
+    await p.share();
+    const arg = shareFn().mock.calls[0][0] as Record<string, unknown>;
+    expect(arg['url']).toBeUndefined();
+    expect(arg['text']).toContain('A');
+  });
+
+  it('falls back instead of crashing when native share is unavailable', async () => {
+    shareFn().mockRejectedValue(new Error('not available'));
+    const p = page();
+    p.place.set(staleAggregatePlace() as any);
+    await expect(p.share()).resolves.toBeUndefined();
   });
 });

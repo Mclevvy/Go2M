@@ -33,6 +33,7 @@ import { distanceMeters, formatDistance } from '../../services/geo.util';
 import {
   PhotoService, describePhotoUploadError, validateMenuPhoto,
 } from '../../services/photo.service';
+import { Share } from '@capacitor/share';
 
 // Aspects start unset rather than at 5 stars: a customer who never thought about
 // service must not post a 5 for it, and an untouched score is stored as absent.
@@ -486,15 +487,30 @@ export class PlacePage implements OnInit {
     if (p) void this.userData.toggleFavorite(p);
   }
 
-  share() {
+  /**
+   * Native share sheet on device, web Share API or clipboard on desktop.
+   * A listing without an id has no shareable URL, so it shares text only
+   * rather than a broken link. Dismissals and missing APIs fall through
+   * silently instead of crashing.
+   */
+  async share(): Promise<void> {
     const p = this.place();
     if (!p) return;
-    const url = `${location.origin}/tabs/place/${p.id}`;
+    const url = p.id ? `${location.origin}/tabs/place/${p.id}` : '';
+    const text = p.tags.length ? `${p.name} — ${p.tags.join(', ')}` : p.name;
+    try {
+      await Share.share({ title: p.name, text, ...(url ? { url } : {}), dialogTitle: p.name });
+      return;
+    } catch { /* native share unavailable or dismissed; try the web fallbacks */ }
     if (navigator.share) {
-      void navigator.share({ title: p.name, text: p.tags.join(', '), url });
-    } else {
-      void navigator.clipboard?.writeText(`${p.name} — ${url}`);
+      try {
+        await navigator.share({ title: p.name, text, ...(url ? { url } : {}) });
+        return;
+      } catch { /* dismissed or failed; fall through to clipboard */ }
     }
+    try {
+      await navigator.clipboard?.writeText(url ? `${text} — ${url}` : text);
+    } catch { /* clipboard unavailable; nothing left to try */ }
   }
 
   // ---------- reviews ----------

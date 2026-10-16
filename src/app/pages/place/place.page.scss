@@ -1174,6 +1174,23 @@ ion-content {
   }
 }
 
+// Dark elevation only: lifted surface token + layered black shadow so the
+// profile card and dish cards separate from the page. No geometry, hue or
+// motion changes; reduced-motion rules above are untouched.
+:host-context(.ion-palette-dark) .hero-header .vendor-profile {
+  background: var(--ion-color-light-tint);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+:host-context(.ion-palette-dark) .menu-card {
+  background: var(--ion-color-light-tint);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
 // Laptop: extend the 768px three-column rule to four columns.
 @media (min-width: 1024px) {
   .menu-grid {

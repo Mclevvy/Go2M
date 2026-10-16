@@ -679,6 +679,38 @@
   display: none !important;
 }
 
+/* ---------- Dark mode ---------- */
+// .dist-badge and .badge paint a near-white pill but inherit their text from
+// --ion-color-dark, which flips to near-white in the dark palette — white on
+// white (~1.2:1). Re-assert ink text on the light pill (kept, so it still
+// reads over photos): #1a1a1a on rgba(255,255,255,.95) ≈ 17:1 in both modes.
+:host-context(.ion-palette-dark) .restaurant-card .card-image .dist-badge,
+:host-context(.ion-palette-dark) .restaurant-card .card-image .badge {
+  background: rgba(255, 255, 255, 0.95);
+  color: #1a1a1a;
+}
+
+// Dark elevation only: lifted surface token + layered black shadow so cards
+// separate from the page. No geometry, hue or motion changes.
+:host-context(.ion-palette-dark) .restaurant-card {
+  background: var(--ion-color-light-tint);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+:host-context(.ion-palette-dark) .promo-card,
+:host-context(.ion-palette-dark) .owner-panel {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+:host-context(.ion-palette-dark) .owner-panel {
+  background: var(--ion-color-light-tint);
+}
+
+
 /* ---------- Responsive ---------- */
 /*
  * .restaurant-list is a single full-width column, so on a tablet every card
