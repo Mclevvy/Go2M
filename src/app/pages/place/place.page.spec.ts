@@ -468,6 +468,9 @@ describe('PlacePage reservation sheet', () => {
     p.reserve.set({ date: plusDays(3), time: '18:00', partySize: 2, contact: '09', note: '' });
     p.reserveOpen.set(true);
     await p.submitReserve();
+    // closeReserve() closes through setTimeout: without flushing that macrotask
+    // this spec would pass even with the close restored on the success path.
+    await new Promise(r => setTimeout(r));
     expect(p.reserveOk()).toContain('Request sent');
     expect(p.reserveOpen()).toBe(true);
     fixture.detectChanges();

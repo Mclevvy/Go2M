@@ -167,3 +167,21 @@ cancelled."; Account → My Reservations deep-links to `?view=reservations`.
   (Same known stderr noise: lottie canvas, `ion-datetime` IntersectionObserver in jsdom — non-failing.)
 - Files changed this round: `src/app/pages/place/place.page.spec.ts` only (helper + one date).
   Nothing else touched.
+
+## 9. Fix round 3/5 (2026-10-16) — N1 vacuous spec + N2 verify (rereview)
+
+- **N1 (covering spec hardened).** The F1 spec now awaits a real macrotask
+  (`await new Promise(r => setTimeout(r))`) after `submitReserve()` before the `reserveOpen()` / DOM
+  assertions, flushing `closeReserve()`'s `setTimeout`. Mutation check performed: with `closeReserve()`
+  temporarily restored on the success path the suite goes **43 passed / 1 failed** — the failure is exactly
+  the new test (`expected false to be true` on `reserveOpen()`), proving it is no longer vacuous. Mutation
+  reverted (`git diff` on `place.page.ts` empty versus the fixed version); final run **44/44 pass**.
+- **N2 (verify).** `git show 27aa521 --stat` confirms the `nextSunday()` closed-day fix is committed
+  (spec + report §8). Grep of the spec for `2026-10-1|2027-01-15|2026-10-19` finds one hit only:
+  `2026-10-14` in the past-slot guard test, which is permanently in the past and stable by construction —
+  not a bomb.
+- **Correction to §7 above:** its "Left for a ruling (NOT fixed)" paragraph is stale. The closed-day
+  derivation it asked for was landed as commit `27aa521` (§8) and re-verified here. No open date bombs
+  remain in this spec.
+- Files changed this round: `src/app/pages/place/place.page.spec.ts` only (3-line macrotask flush +
+  why-comment). `place.page.ts` ends byte-identical to the round-1 fix. Nothing else touched.
