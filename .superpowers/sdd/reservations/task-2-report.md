@@ -156,3 +156,14 @@ cancelled."; Account → My Reservations deep-links to `?view=reservations`.
 - Files changed this round: `src/app/pages/place/place.page.ts` (drop success-path `closeReserve()` +
   why-comment), `src/app/pages/place/place.page.spec.ts` (date helper, 3 derived dates, 1 new test).
   No Task 1/3 files, no minors, no unrelated hunks touched.
+
+## 8. Fix round 2/5 (2026-10-16) — closed-day date bomb (F2 remainder)
+
+- The round-1 watch item is fixed: the closed-day test no longer hardcodes `2026-10-18`. A `nextSunday()`
+  helper beside `plusDays` derives the next Sunday at noon from `Date.now()` (today-is-Sunday rolls to +7,
+  so the slot is always future); the Monday-only listing is shut every Sunday, so the test asserts `closed`
+  on any run date. Pinned substrings untouched — `place.model.ts` was not modified.
+- Verification: `ng test --watch=false --include="src/app/pages/place/place.page.spec.ts"` → **44/44 pass**.
+  (Same known stderr noise: lottie canvas, `ion-datetime` IntersectionObserver in jsdom — non-failing.)
+- Files changed this round: `src/app/pages/place/place.page.spec.ts` only (helper + one date).
+  Nothing else touched.

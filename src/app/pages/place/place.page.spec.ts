@@ -383,6 +383,12 @@ describe('PlacePage reservation sheet', () => {
   // Derived from today, never hardcoded: a fixed future date ages into a past
   // slot or out of the 90-day window and the suite goes red on its own.
   const plusDays = (n: number) => dateKey(Date.now() + n * 86_400_000);
+  // The Monday-only listing below is shut every Sunday; the next one at noon is
+  // always a future closed-day slot no matter when the suite runs.
+  const nextSunday = () => {
+    const delta = (7 - new Date().getDay()) % 7;
+    return plusDays(delta === 0 ? 7 : delta);
+  };
 
   it('starts on a bookable default: tomorrow, 18:00, two people, contact prefilled', () => {
     const d = initialReservationDraft('ana@example.com');
@@ -407,7 +413,7 @@ describe('PlacePage reservation sheet', () => {
   it('blocks a day the restaurant is closed', () => {
     const p = page();
     p.place.set({ id: 'r1', name: 'A', hours: [{ startDay: 1, endDay: 1, opensAt: '09:00', closesAt: '17:00' }] } as any);
-    p.reserve.set({ date: '2026-10-18', time: '12:00', partySize: 2, contact: '09', note: '' });
+    p.reserve.set({ date: nextSunday(), time: '12:00', partySize: 2, contact: '09', note: '' });
     expect(p.reserveProblem()).toContain('closed');
   });
 
