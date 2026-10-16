@@ -492,7 +492,7 @@ service cloud.firestore {
           && request.resource.data.slotEnd is int
           && request.resource.data.slotEnd > request.resource.data.slotStart
           && request.resource.data.slotEnd <= request.resource.data.slotStart + 240 * 60 * 1000
-          && request.resource.data.slotStart >= request.time
+          && request.resource.data.slotStart >= request.time.toMillis()
           && request.resource.data.customerName is string
           && request.resource.data.customerName.size() <= 80
           && request.resource.data.contact is string
