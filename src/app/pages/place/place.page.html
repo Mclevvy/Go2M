@@ -451,7 +451,9 @@
         <p>{{ place()?.name }}</p>
       </div>
 
-      <ion-datetime presentation="date" [min]="reserveMinDate" [max]="reserveMaxDate"
+      <!-- size="cover": the picker defaults to size="fixed" (max-width 350px),
+        which capped the calendar and left a blank gutter in this ~512px sheet. -->
+      <ion-datetime presentation="date" size="cover" [min]="reserveMinDate" [max]="reserveMaxDate"
                     [ngModel]="reserve().date" (ngModelChange)="patchReserve({ date: $event })"
                     aria-label="Reservation date"></ion-datetime>
 

@@ -528,6 +528,17 @@ ion-content {
     margin-bottom: 12px;
   }
 
+  // size="cover" stretches the grid full-width, so on ~360px phones each of the
+  // 7 day cells drops below Ionic's fixed 42px day disc. Same fluid-disc fix as
+  // the dashboard promo pickers: fill the cell, cap at 42px, stay circular.
+  ion-datetime::part(calendar-day) {
+    width: 100%;
+    min-width: 0;
+    max-width: 42px;
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+
   ion-input,
   ion-textarea {
     margin-bottom: 12px;
