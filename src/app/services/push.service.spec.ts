@@ -122,7 +122,7 @@ describe('PushService', () => {
     expect(push.bellOnly()).toBe(false);
   });
 
-  it('stores a rotated token without a second permission prompt', async () => {
+  it('stores a rotated token without a second permission prompt, and drops the old doc', async () => {
     const push = await registerWithToken('u1', 'fcm-token-1');
     const first = fs.store.get('users/u1/devices/fcm-token-1') as any;
 
@@ -133,7 +133,10 @@ describe('PushService', () => {
     const rotated = fs.store.get('users/u1/devices/fcm-token-2') as any;
     expect(rotated.token).toBe('fcm-token-2');
     expect(rotated.updatedAt).toBeGreaterThan(first.updatedAt);
-    // Logout wipes the token this device now holds; FCM prunes any older one.
+    // Rotation deletes the previous doc at once; FCM keeps the old token alive
+    // for a while, so waiting for a prune would keep pushing to it.
+    expect(fs.store.has('users/u1/devices/fcm-token-1')).toBe(false);
+    // Logout wipes the token this device now holds.
     await push.logout('u1');
     expect(fs.store.has('users/u1/devices/fcm-token-2')).toBe(false);
   });

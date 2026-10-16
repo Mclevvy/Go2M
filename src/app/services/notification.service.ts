@@ -64,8 +64,9 @@ export class NotificationService {
         read: false,
         createdAt: serverTimestamp(),
       });
-    } catch (e) {
-      console.warn('[notifications] could not notify', recipientId, e);
+    } catch (e: any) {
+      // Code only: the raw error carries the path, and the path names the recipient.
+      console.warn('[notifications] could not notify', e?.code);
       return;
     }
     // The Worker 400s without the inbox doc above, so the POST always follows

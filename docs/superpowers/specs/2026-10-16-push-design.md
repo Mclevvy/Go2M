@@ -55,12 +55,12 @@ No cross-user read/list. Other users' (and admins') device docs unreachable. `no
 
 Endpoint: `POST /push` with body `{ to, kind, title, body, link }`, header `Authorization: Bearer <Firebase ID token>`.
 
-- Verify ID token via Google JWKS (`iss`/`aud` = `go2m-71c83`, `exp`).
-- Inbox binding: before sending, verify a matching UNREAD inbox doc exists for `to` (Firestore REST `runQuery` on `users/{uid}/notifications`, `read == false` + matching `kind` and `link`). No match → `400`, no FCM send and no quota spent. Check runs after payload validation, before the rate caps.
-- `kind` must be in 7-kind allowlist else `400`.
-- `to` = recipient uid (string), `title` ≤ 120, `body` ≤ 400, `link` ≤ 200.
-- Rate cap: 20/hr per recipient via Workers KV (`kv.put` counter with TTL 3600s; read-before-increment; returns `429` when exceeded). Per-kind cap on `promotion` = 5/hr within the same bucket (query param via separate counter `push:{uid}:promotion`).
-- Load recipient tokens: Firestore REST via service-account (datastore user role) from `users/{uid}/devices`.
+- Verify ID token via Google JWKS (`iss`/`aud` = `go2m-71c83`, `exp`, `sub`); the JWKS set is refetched after an hour.
+- Inbox binding: before sending, verify a matching UNREAD inbox doc exists for `to` (Firestore REST `runQuery` on `users/{uid}/notifications`, `read == false` + matching `kind` and `link` + `createdAt` within the last 15 min). No match → `400`, no FCM send and no quota spent. Check runs after payload validation, before the rate caps. The `createdAt` range needs the composite index in `firestore.indexes.json`.
+- `kind` must be in the 6-kind allowlist else `400` (`review`, `reply`, `listing`, `promotion`, `reservation`, `system` — `report` was dropped; nothing ever created one and the rules already rejected it).
+- `to` = recipient uid (string matching `^[A-Za-z0-9_-]{1,128}$`), `title` ≤ 120, `body` ≤ 400, `link` ≤ 200.
+- Rate cap: 20/hr per recipient via Workers KV (`kv.put` counter with TTL 3600s; read-before-increment; returns `429` when exceeded). Per-kind cap on `promotion` = 5/hr within the same bucket (query param via separate counter `push:{uid}:promotion`). Caller cap = 200/hr across recipients (`push:from:{sub}`), read first so a caller cannot aim its budget at someone else's inbox.
+- Load recipient tokens: Firestore REST via service-account (datastore user role) from `users/{uid}/devices`. A full 300-doc page means more exist → refuse (`too_many_devices`, `500`) rather than fan out to a partial list.
 - Send per token: FCM HTTP v1 (`projects/go2m-71c83/messages:send`).
 - Prune dead tokens: on `UNREGISTERED`/`NOT_FOUND` result → delete device doc via Firestore REST.
 - Responses: `200 {sent, pruned}`, `400` bad kind/payload, `401` bad/missing token, `429` rate limited.

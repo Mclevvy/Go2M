@@ -38,10 +38,17 @@ export class PushService {
     // runtimes throw): the bell carries everything there, so never fail loudly.
     try {
       const registered = PushNotifications.addListener('registration', ({ value }) => {
-        const rotated = this.token !== null && this.token !== value;
+        // FCM re-issues the token on rotation and keeps the old one alive for a
+        // while, so the previous doc is deleted here — not left for a prune that
+        // only runs when FCM rejects it.
+        const prev = this.token;
+        const rotated = prev !== null && prev !== value;
         this.token = value;
         this.waiters.splice(0).forEach(resolve => resolve(value));
-        if (rotated && this.uid) void this.refresh(value, this.uid);
+        if (rotated && prev && this.uid) {
+          void this.remove(prev, this.uid);
+          void this.refresh(value, this.uid);
+        }
       });
       registered.catch(() => {});
     } catch {
@@ -71,10 +78,14 @@ export class PushService {
     this.token = null;
     this.uid = null;
     if (!token) return;
+    await this.remove(token, uid);
+  }
+
+  /** Delete one device doc; a leftover only costs one failed send, so warn once. */
+  private async remove(token: string, uid: string): Promise<void> {
     try {
       await deleteDoc(doc(db, 'users', uid, 'devices', token));
     } catch (e: any) {
-      // A leftover doc only costs one failed send; the Worker prunes it.
       console.warn('[push] could not delete the device doc', e?.code);
     }
   }

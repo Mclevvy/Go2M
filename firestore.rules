@@ -263,6 +263,7 @@ service cloud.firestore {
         // client, so any signed-in user may post into someone else's box. That
         // still permits targeted spam, so move this to a callable function.
         allow create: if isEnabled()
+          && request.resource.data.keys().hasOnly(['to', 'kind', 'title', 'body', 'link', 'read', 'createdAt'])
           && request.resource.data.to == uid
           && request.resource.data['read'] == false
           && request.resource.data.kind in ['review', 'reply', 'listing', 'promotion', 'reservation', 'system']

@@ -14,7 +14,7 @@ const BODY = 'We kept the window seat you asked for.';
 const LINK = '/reservations/r-7';
 const ACCESS = 'fixture-service-account-access-token';
 
-const KINDS = ['review', 'reply', 'listing', 'promotion', 'system', 'report', 'reservation'];
+const KINDS = ['review', 'reply', 'listing', 'promotion', 'system', 'reservation'];
 
 const RSASSA = { name: 'RSASSA-PKCS1-v1_5' } as const;
 const GEN = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) } as const;
@@ -67,19 +67,23 @@ class FakeKV {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 /** Fixture inbox contents: 'empty', or a doc overriding only what differs from the request. */
-type Inbox = 'empty' | { kind?: string; link?: string; read?: boolean };
+type Inbox = 'empty' | { kind?: string; link?: string; read?: boolean; createdAt?: string };
 
 /** Routes the upstream calls the Worker makes; records what it asked for. */
 function install(options: { devices?: { id: string; token: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any } } = {}) {
   const deleted: string[] = [];
   const messages: { token: string; title: string; body: string; data: any }[] = [];
   const tokenHeaders: (string | undefined)[] = [];
+  let jwksFetches = 0;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: any, init: any = {}) => {
       const url = String(input?.url ?? input);
       const method = init?.method ?? 'GET';
-      if (url.startsWith('https://www.googleapis.com/service_accounts/v1/jwk')) return json(200, { keys: [jwk] });
+      if (url.startsWith('https://www.googleapis.com/service_accounts/v1/jwk')) {
+        jwksFetches++;
+        return json(200, { keys: [jwk] });
+      }
       if (url.startsWith('https://oauth2.googleapis.com/token')) return json(200, { access_token: ACCESS, expires_in: 3600 });
       if (url.startsWith('https://firestore.googleapis.com')) {
         tokenHeaders.push(init?.headers?.Authorization);
@@ -109,21 +113,25 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
       throw new Error(`unexpected fetch ${method} ${url}`);
     }),
   );
-  return { deleted, messages, tokenHeaders };
+  return { deleted, messages, tokenHeaders, jwksFetches: () => jwksFetches };
 }
 
 /**
- * Applies the equality filters the Worker actually sent to a fixture inbox and
- * answers in runQuery's real framing: RunQueryResponse objects back to back, no
- * enclosing array, each document followed by a summary row.
+ * Applies the filters the Worker actually sent to a fixture inbox and answers in
+ * runQuery's real framing: RunQueryResponse objects back to back, no enclosing
+ * array, each document followed by a summary row.
  */
 function inboxStream(query: any, fixture: Inbox = {}) {
   if (fixture === 'empty') return new Response('', { status: 200 });
-  const filters = query.where.compositeFilter.filters.map((f: any) => [f.fieldFilter.field.fieldPath, Object.values(f.fieldFilter.value)[0]]);
+  const filters = query.where.compositeFilter.filters.map(
+    (f: any) => [f.fieldFilter.field.fieldPath, f.fieldFilter.op, Object.values(f.fieldFilter.value)[0]] as const,
+  );
   // Default: notify() wrote this exact event to the inbox first, same strings.
-  const want = { kind: inflight.kind, link: inflight.link, read: false, ...fixture };
+  const want: Record<string, any> = { kind: inflight.kind, link: inflight.link, read: false, createdAt: new Date().toISOString(), ...fixture };
+  const matches = ([path, op, value]: typeof filters[number]) =>
+    op === 'GREATER_THAN_OR_EQUAL' ? Date.parse(want[path]) >= Date.parse(value) : want[path] === value;
   const doc: Record<string, any> = { ...want, title: 'a } brace " and a \\ quote' };
-  const document = filters.every(([path, value]: [string, any]) => doc[path] === value)
+  const document = filters.every(matches)
     ? {
         name: `projects/${PROJECT}/databases/(default)/documents/users/${UID}/notifications/n1`,
         fields: Object.fromEntries(Object.entries(doc).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v }])),
@@ -153,16 +161,17 @@ const push = { to: UID, kind: 'review', title: TITLE, body: BODY, link: LINK };
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('POST /push', () => {
-  it('rejects any kind outside the 7 allowlist with 400; all seven pass the filter', async () => {
+  it('rejects any kind outside the 6 allowlist with 400; all six pass the filter', async () => {
     install();
     for (const kind of KINDS) {
       const res = await post({ ...push, kind });
       expect(res.status, `kind ${kind}`).toBe(200);
     }
-    for (const kind of ['promo', 'Review', 'review ', 'reservations', 'booking', '', 42, null, { kind: 'review' }]) {
+    for (const kind of ['promo', 'Review', 'review ', 'reservations', 'booking', 'report', '', 42, null, { kind: 'review' }]) {
       const res = await post({ ...push, kind });
       expect(res.status, `kind ${JSON.stringify(kind)}`).toBe(400);
       expect(await res.json()).toEqual({ error: 'bad_payload' });
@@ -178,6 +187,11 @@ describe('POST /push', () => {
     expect(await over.json()).toEqual({ error: 'rate_limited' });
     expect(kv.store.get(`push:${UID}`)).toBe('20'); // 429 did not consume quota
     expect(kv.ttl.get(`push:${UID}`)).toBe(3600);
+    // The caller's budget is spent before the recipient's is read, so a request
+    // that trips the recipient cap still costs the caller one slot (a spammer
+    // burns their own 200/hr faster, which is the point). Same shape as the
+    // promotion bucket, which has always been read first.
+    expect(kv.store.get('push:from:caller-1')).toBe('21');
 
     const promoKv = new FakeKV();
     for (let i = 0; i < 5; i++) expect((await post({ ...push, kind: 'promotion' }, { PUSH_KV: promoKv })).status).toBe(200);
@@ -185,6 +199,39 @@ describe('POST /push', () => {
     expect(promoKv.store.get(`push:${UID}:promotion`)).toBe('5');
     expect(promoKv.store.get(`push:${UID}`)).toBe('5'); // promo spends both buckets
     expect((await post({ ...push, kind: 'system' }, { PUSH_KV: promoKv })).status).toBe(200);
+  });
+
+  it('caps the caller at 200/hr across recipients, and checks that before the recipient cap', async () => {
+    const kv = new FakeKV();
+    kv.store.set('push:from:caller-1', '200'); // as if the caller had spent its hour
+    install();
+
+    const res = await post({ ...push, to: 'someone-else' }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+    // The recipient's own cap is untouched: the caller budget runs out first.
+    expect(kv.store.has('push:someone-else')).toBe(false);
+  });
+
+  it('refetches the JWKS once the cached key set is older than an hour', async () => {
+    // The JWKS cache is module state, so this test drives its own instance —
+    // a fresh import starts with an empty cache the way a cold isolate does.
+    vi.resetModules();
+    const { default: fresh } = await import('./index');
+    const { jwksFetches } = install();
+    inflight = push;
+    const token = await sign({ iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, sub: 'caller-1', exp: Math.floor(Date.now() / 1000) + 10 * 3600 });
+    const call = () => fresh.fetch(new Request('https://push.example/push', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(push) }), env());
+
+    expect((await call()).status).toBe(200);
+    expect((await call()).status).toBe(200);
+    expect(jwksFetches(), 'served from the cache inside the hour').toBe(1);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 2 * 3600_000);
+    expect((await call()).status).toBe(200);
+    expect(jwksFetches(), 'refetched once the cached key set aged out').toBe(2);
   });
 
   it('accepts a fixture ID token with iss/aud = go2m-71c83 and valid exp (200 path)', async () => {
@@ -208,6 +255,7 @@ describe('POST /push', () => {
       ['malformed', 'not-a-jwt'],
       ['wrong scheme', 'Basic dXNlcjpwYXNz'],
       ['missing header', ''],
+      ['no sub claim', await sign({ iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, exp: Math.floor(Date.now() / 1000) + 3600 })],
     ];
     for (const [label, token] of cases) {
       const res = await post(push, {}, token === '' ? '' : `Bearer ${token}`);
@@ -276,7 +324,7 @@ describe('POST /push', () => {
     await post(push); // upstream failure
 
     await post({ ...push, title: 'x'.repeat(121) }); // rejected payload
-    await post(push, { FCM_PROJECT_ID: '' }); // misconfigured worker
+    await post(push, { FCM_SERVICE_ACCOUNT_JSON: '' }); // misconfigured worker
     await post(push, { FCM_SERVICE_ACCOUNT_JSON: 'not-json' }); // malformed secret
 
     expect(dump()).toContain('INVALID_ARGUMENT'); // failures do log their code/status
@@ -323,6 +371,17 @@ describe('POST /push inbox binding', () => {
     }
   });
 
+  it('400s on an inbox doc older than the 15-minute window (a stale event cannot be re-announced)', async () => {
+    const kv = new FakeKV();
+    const { messages } = install({ inbox: { createdAt: new Date(Date.now() - 16 * 60_000).toISOString() } });
+
+    const res = await post(push, { PUSH_KV: kv });
+
+    expect(res.status).toBe(400);
+    expect(messages).toEqual([]);
+    expect(kv.store.size).toBe(0);
+  });
+
   it('500s (never 400s) when the inbox check itself fails', async () => {
     const kv = new FakeKV();
     const { messages } = install({ inboxStatus: 503 });
@@ -360,6 +419,14 @@ describe('POST /push payload limits', () => {
     }
   });
 
+  it('400s a `to` outside the Firebase uid charset (it names a document and a KV key)', async () => {
+    install();
+    for (const to of ['a/b', '../other-user', 'users/x/devices/y', 'a b', 'a.b', 'u@x', 'a?b=1', 'a%2Fb', 'üid']) {
+      expect((await post({ ...push, to })).status, to).toBe(400);
+    }
+    expect((await post({ ...push, to: 'aA0_-zZ' })).status).toBe(200);
+  });
+
   it('404s anything that is not POST /push', async () => {
     install();
     const e = env();
@@ -379,8 +446,21 @@ describe('POST /push payload limits', () => {
     expect((await post(push)).status).toBe(500);
 
     install();
-    expect((await post(push, { FCM_PROJECT_ID: '' })).status).toBe(500);
+    expect((await post(push, { FCM_SERVICE_ACCOUNT_JSON: '' })).status).toBe(500);
     expect((await post(push, { FCM_SERVICE_ACCOUNT_JSON: 'not-json' })).status).toBe(500);
+    // A missing project id is only knowable after auth, because it IS the token
+    // audience — that call can only ever be a 401, never a 500.
+    expect((await post(push, { FCM_PROJECT_ID: '' })).status).toBe(401);
+  });
+
+  it('refuses a recipient with a full 300-doc device page instead of sending to a partial list', async () => {
+    const { messages } = install({ devices: Array.from({ length: 300 }, (_, i) => ({ id: `t${i}`, token: `t${i}` })) });
+
+    const res = await post(push);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'upstream' });
+    expect(messages).toEqual([]); // no device got a partial fan-out
   });
 
   it('delivers to every device doc of the recipient', async () => {

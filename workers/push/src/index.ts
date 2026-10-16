@@ -21,19 +21,27 @@ export interface Env {
   FCM_SERVICE_ACCOUNT_JSON: string;
 }
 
-export type PushKind = 'review' | 'reply' | 'listing' | 'promotion' | 'system' | 'report' | 'reservation';
+export type PushKind = 'review' | 'reply' | 'listing' | 'promotion' | 'system' | 'reservation';
 
-/** Mirrors NotificationKind in src/app/models/notification.model.ts. */
-const KINDS: PushKind[] = ['review', 'reply', 'listing', 'promotion', 'system', 'report', 'reservation'];
+/**
+ * Mirrors NotificationKind in src/app/models/notification.model.ts and the
+ * `kind in [...]` clause in firestore.rules. 'report' was dropped from all
+ * three: nothing ever created one (grep of every notify() caller), and the
+ * rules already rejected it, so a 'report' push could never have an inbox doc
+ * behind it. Adding it to the rules instead would mean an allowlist entry with
+ * no producer.
+ */
+const KINDS: PushKind[] = ['review', 'reply', 'listing', 'promotion', 'system', 'reservation'];
 const CAP = 20; // pushes per recipient per hour
+const CAP_CALLER = 200; // pushes per authenticated caller per hour, across recipients
 const CAP_PROMOTION = 5; // the hard-capped subset, same hour
 const TTL = 3600; // counter lifetime in seconds
+const PAGE = 300; // Firestore devices list page size, also the "too many devices" bound
 const LIMITS: [string, number][] = [
   ['title', 120],
   ['body', 400],
   ['link', 200],
 ];
-const MAX_UID = 128; // Firestore document-name limit
 const DEAD = new Set(['UNREGISTERED', 'NOT_FOUND', 'REGISTRATION_TOKEN_NOT_REGISTERED']);
 
 const JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -53,14 +61,27 @@ const decode = (part: string) => Uint8Array.from(atob(part.replace(/-/g, '+').re
 
 type Jwk = JsonWebKey & { kid?: string };
 
+/**
+ * A Firebase ID token stays verifiable until its own `exp` (up to ~1h) even after
+ * the session it came from is revoked or the user is deleted: Google publishes
+ * no revocation feed, so nothing here can shorten that window — it is accepted
+ * as the token's `exp`. Refreshing the JWKS bounds how long a rotated signing
+ * key stays trusted in this isolate, not how long a revoked session does.
+ */
+const JWKS_TTL = 3_600_000; // 1h
+
 let jwks: Promise<{ keys: Jwk[] }> | null = null;
+let jwksAt = 0;
 
 const fetchJwks = (): Promise<{ keys: Jwk[] }> => fetch(JWKS).then((res) => res.json());
 const jwksOnce = (): Promise<{ keys: Jwk[] }> => {
-  jwks ??= fetchJwks().catch(e => {
-    jwks = null; // a failed fetch must not stick and 401 every later request
-    throw e;
-  });
+  if (!jwks || Date.now() - jwksAt > JWKS_TTL) {
+    jwksAt = Date.now();
+    jwks = fetchJwks().catch(e => {
+      jwks = null; // a failed fetch must not stick and 401 every later request
+      throw e;
+    });
+  }
   return jwks;
 };
 
@@ -72,7 +93,8 @@ async function googleKey(kid: string): Promise<CryptoKey> {
   return crypto.subtle.importKey('jwk', found, { ...rsassa, hash: 'SHA-256' }, false, ['verify']);
 }
 
-async function verifyIdToken(header: string | null, project: string): Promise<void> {
+/** Returns the verified caller's uid (`sub`) — the key of the per-caller cap. */
+async function verifyIdToken(header: string | null, project: string): Promise<string> {
   if (!header?.startsWith('Bearer ')) throw new Error('missing_token');
   const parts = header.slice(7).split('.');
   if (parts.length !== 3) throw new Error('malformed_token');
@@ -83,17 +105,21 @@ async function verifyIdToken(header: string | null, project: string): Promise<vo
   if (claims.iss !== `https://securetoken.google.com/${project}`) throw new Error('bad_iss');
   if (claims.aud !== project) throw new Error('bad_aud');
   if (typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) throw new Error('expired');
+  if (typeof claims.sub !== 'string' || !claims.sub) throw new Error('bad_sub');
   const { kid, alg } = JSON.parse(new TextDecoder().decode(decode(head)));
   if (alg !== 'RS256' || typeof kid !== 'string') throw new Error('bad_header');
   const valid = await crypto.subtle.verify({ ...rsassa }, await googleKey(kid), decode(signature), new TextEncoder().encode(`${head}.${body}`));
   if (!valid) throw new Error('bad_signature');
+  return claims.sub;
 }
 
 // ---------- payload ----------
 
 function invalid(payload: any): boolean {
   if (!payload || typeof payload !== 'object') return true;
-  if (typeof payload.to !== 'string' || !payload.to || payload.to.length > MAX_UID) return true;
+  // `to` names a Firestore document and a KV key, so it is held to the charset
+  // Firebase uids actually use rather than "any string under the length limit".
+  if (typeof payload.to !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(payload.to)) return true;
   if (!KINDS.includes(payload.kind)) return true;
   return LIMITS.some(([field, max]) => typeof payload[field] !== 'string' || payload[field].length > max);
 }
@@ -154,10 +180,15 @@ const deviceCollection = (env: Env, uid: string) => `${FIRESTORE}/${DOCS(env)}/u
 const bearer = async (env: Env) => ({ Authorization: `Bearer ${await accessToken(env)}` });
 
 async function listDevices(env: Env, uid: string): Promise<{ id: string; token: string }[]> {
-  // shortcut: one page of 300 covers any plausible device count per user.
-  const res = await fetch(`${deviceCollection(env, uid)}?pageSize=300`, { headers: await bearer(env) });
+  const res = await fetch(`${deviceCollection(env, uid)}?pageSize=${PAGE}`, { headers: await bearer(env) });
   if (!res.ok) throw new Error(`devices_http_${res.status}`);
   const { documents = [] } = (await res.json()) as { documents?: any[] };
+  // A full page means there are more devices behind it, and sending to a partial
+  // list would drop pushes silently. Refuse instead: 300 devices on one account
+  // is a human-gate case, not a limit to guess around. shortcut: following
+  // nextPageToken (up to 20 pages) would serve it — a Worker-only change, since
+  // the list runs as the service account, not as a client the rules can stop.
+  if (documents.length >= PAGE) throw new Error('too_many_devices');
   return documents
     .map(doc => ({ id: String(doc.name ?? '').split('/').pop() ?? '', token: doc.fields?.token?.stringValue }))
     .filter(device => device.id && device.token);
@@ -169,15 +200,26 @@ async function deleteDevice(env: Env, uid: string, id: string): Promise<void> {
 }
 
 const equals = (fieldPath: string, value: object) => ({ fieldFilter: { field: { fieldPath }, op: 'EQUAL', value } });
+const atLeast = (fieldPath: string, iso: string) => ({ fieldFilter: { field: { fieldPath }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: iso } } });
+
+/** How fresh an inbox doc must be to back a push (see inboxBacked). */
+const INBOX_WINDOW_MS = 15 * 60_000;
 
 /**
- * True when the recipient has an unread inbox doc for exactly this event. The
- * Worker never invents a notification: a push with no inbox doc behind it is a
- * caller's fabrication, so it is rejected instead of delivered.
+ * True when the recipient has an unread inbox doc for exactly this event,
+ * written in the last few minutes. The Worker never invents a notification: a
+ * push with no inbox doc behind it is a caller's fabrication, so it is rejected
+ * instead of delivered — and an old unread doc of the same kind/link is not a
+ * fresh event, so re-posting one must not re-announce it.
  *
  * Race: notify() writes the inbox doc and only then fires this POST (Task 3
  * keeps that order), so the doc is committed before the query runs. An ordering
  * that ever reversed would surface as a 400 here, not as a silent send.
+ *
+ * The createdAt range filter needs a composite index on
+ * users/{uid}/notifications (kind, link, read, createdAt) — equality alone could
+ * merge single-field indexes, a range cannot. Listed in firestore.indexes.json;
+ * deploying it stays a human gate like the rules.
  */
 async function inboxBacked(env: Env, payload: any): Promise<boolean> {
   const res = await fetch(`${FIRESTORE}/${DOCS(env)}:runQuery`, {
@@ -189,7 +231,12 @@ async function inboxBacked(env: Env, payload: any): Promise<boolean> {
         where: {
           compositeFilter: {
             op: 'AND',
-            filters: [equals('kind', { stringValue: payload.kind }), equals('link', { stringValue: payload.link }), equals('read', { booleanValue: false })],
+            filters: [
+              equals('kind', { stringValue: payload.kind }),
+              equals('link', { stringValue: payload.link }),
+              equals('read', { booleanValue: false }),
+              atLeast('createdAt', new Date(Date.now() - INBOX_WINDOW_MS).toISOString()),
+            ],
           },
         },
         limit: 1,
@@ -262,17 +309,19 @@ async function fcmError(res: Response): Promise<{ status: string; code: string }
 
 async function handle(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST' || new URL(request.url).pathname !== '/push') return json(404, { error: 'not_found' });
+
+  // Auth runs before validation, before the config check and before the caps: an
+  // unauthenticated caller must neither learn the deployment's config state nor
+  // spend anyone's hourly quota with a crafted body.
+  let caller: string;
+  try {
+    caller = await verifyIdToken(request.headers.get('Authorization'), env.FCM_PROJECT_ID);
+  } catch {
+    return json(401, { error: 'unauthorized' });
+  }
   if (!env.FCM_PROJECT_ID || !env.FCM_SERVICE_ACCOUNT_JSON) {
     console.warn('[push] missing FCM_PROJECT_ID / FCM_SERVICE_ACCOUNT_JSON');
     return json(500, { error: 'misconfigured' });
-  }
-
-  // Auth runs before validation and before the caps: an unauthenticated caller
-  // must not be able to spend a recipient's hourly quota with a crafted body.
-  try {
-    await verifyIdToken(request.headers.get('Authorization'), env.FCM_PROJECT_ID);
-  } catch {
-    return json(401, { error: 'unauthorized' });
   }
 
   let payload: any;
@@ -294,8 +343,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (!backed) return json(400, { error: 'bad_payload' });
 
+  // Caller first: the per-recipient caps are the ones a caller can aim at
+  // someone else's, so the budget that must not be reachable is checked first.
   const uid: string = payload.to;
-  const buckets: [string, number][] = payload.kind === 'promotion' ? [[`push:${uid}:promotion`, CAP_PROMOTION]] : [];
+  const buckets: [string, number][] = [[`push:from:${caller}`, CAP_CALLER]];
+  if (payload.kind === 'promotion') buckets.push([`push:${uid}:promotion`, CAP_PROMOTION]);
   buckets.push([`push:${uid}`, CAP]);
   for (const [key, cap] of buckets) if (!(await consume(env.PUSH_KV, key, cap))) return json(429, { error: 'rate_limited' });
 

@@ -4,7 +4,7 @@ import { Injector } from '@angular/core';
 // In-memory Firestore in the reservation.service.spec.ts style: paths are
 // strings, doc() with one arg mints an auto id (the notify() call shape), and
 // setDoc records its turn so the inbox-before-push order is provable.
-const fs = vi.hoisted(() => ({ store: new Map<string, any>(), seq: 0, events: [] as string[] }));
+const fs = vi.hoisted(() => ({ store: new Map<string, any>(), seq: 0, events: [] as string[], failSet: false }));
 
 // Hybrid Firestore mock: the real SDK underneath (so ../firebase keeps a real
 // db instead of caching a fake one that would poison specs using the real
@@ -22,6 +22,7 @@ vi.mock('firebase/firestore', async importOriginal => {
     getDocs: async () => ({ docs: [] }),
     serverTimestamp: () => 1,
     setDoc: async (path: string, data: any) => {
+      if (fs.failSet) throw Object.assign(new Error(`write denied at ${path}`), { code: 'permission-denied' });
       fs.events.push('inbox');
       fs.store.set(path, data);
     },
@@ -85,6 +86,7 @@ describe('NotificationService.push', () => {
     fs.store.clear();
     fs.seq = 0;
     fs.events.length = 0;
+    fs.failSet = false;
     authFake.getIdToken.mockReset();
     authFake.getIdToken.mockResolvedValue('id-token-1');
     pushFake.bellOnly.mockReset();
@@ -124,6 +126,20 @@ describe('NotificationService.push', () => {
       expect(logged).not.toContain('Body-text-xyz');
       warn.mockRestore();
     }
+  });
+
+  it('logs only the error code when the inbox write itself fails (never the recipient)', async () => {
+    fs.failSet = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await (await newService()).notify('secret-recipient-xyz', 'review', 'T', 'B', '/l');
+    await flush();
+
+    expect(inboxDocs('secret-recipient-xyz').length).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled(); // no push without a doc behind it
+    const logged = warn.mock.calls.flat().map(a => (typeof a === 'string' ? a : String(a?.message ?? a))).join(' ');
+    expect(logged).toContain('permission-denied');
+    expect(logged).not.toContain('secret-recipient-xyz');
   });
 
   it('skips the Worker POST when push is denied (bellOnly) or pushWorkerUrl is empty', async () => {
@@ -186,7 +202,7 @@ describe('NotificationService.push', () => {
 
   it('passes every inbox kind through with no client-side filter', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200 });
-    const kinds = ['review', 'reply', 'listing', 'promotion', 'system', 'report', 'reservation'];
+    const kinds = ['review', 'reply', 'listing', 'promotion', 'system', 'reservation'];
     const svc = await newService();
 
     for (const kind of kinds) await svc.notify('u2', kind as any, 'T', 'B', '/l');
