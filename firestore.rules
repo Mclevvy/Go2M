@@ -477,7 +477,7 @@ service cloud.firestore {
           && request.auth.uid != rid
           // The id IS the customer and the slot (reservationDocId), so a tampered
           // client cannot park a second pending request for one slot under a new id.
-          && resId == request.resource.data.customerUid + '_' + request.resource.data.slotStart.toString()
+          && resId == request.resource.data.customerUid + '_' + string(request.resource.data.slotStart)
           && request.resource.data.status == 'pending'
           && request.resource.data.editCount == 0
           && !('updatedAt' in request.resource.data)
