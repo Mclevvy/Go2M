@@ -39,6 +39,8 @@ Why this order:
 1. **Rules/indexes before the Worker** — new notification writes (kind `reservation` now requires a `reservationId`) only pass `firestore.rules` once the updated rules are deployed; the notification index in `firestore.indexes.json` must exist for the app's queries.
 2. **Worker before the app build** — the app calls the Worker's `/recount-rating` route; rating aggregates only update once the Worker is deployed.
 
+Note: a freshly created index reports `FAILED_PRECONDITION: The query requires a COLLECTION_GROUP_ASC index ... not ready yet` until its build finishes; `/promote` returns 500 `upstream` during that window. Deploy `firestore:indexes` first (see sequence above) and wait for the build.
+
 ## Cloudflare Worker: `workers/push`
 
 Worker `go2m-push` (see `workers/push/wrangler.toml`). All routes require a verified Firebase ID token (Google JWKS) and CORS-allowlisted origins.
@@ -49,6 +51,13 @@ Worker `go2m-push` (see `workers/push/wrangler.toml`). All routes require a veri
 | `POST /identity` | Resolves the real name/photo behind the restaurant's own conversation ids, on the owner's behalf, using the service account. |
 | `POST /reservation-ack` | Writes the restaurant's one thank-you message into the reservation thread with the service account (client rules cannot do it). Best-effort: skips are `200 { sent: false }`. |
 | `POST /recount-rating` | Recomputes a restaurant's `rating`/`ratingCount` from the reviews — clients may not write the aggregate. |
+| `POST /promote` | Fans the owner's promotion to the first 20 customers who favourited the listing and pushes one device per fan. Owner-only. |
+
+### `POST /promote`
+
+Owner-only: the caller must be the listing id (the listing id IS the owner uid, so nobody promotes another restaurant). Body `{ restaurantId, title, body }` with ≤120 and ≤400 chars; the Worker sets `link` to `/tabs/place/{restaurantId}` itself. It writes a `kind:'promotion'` inbox notification to the first 20 favouriters (via a collection-group query with the service account — clients cannot enumerate favouriters), then pushes to one device per fan. Rate limit: 2 blasts per restaurant per hour. Response `{ recipients, sent, pruned, truncated }`.
+
+Triggered by the app when an owner creates a promotion (`restaurant.service.ts` `announcePromotion`). Requires the `favorites.placeId` COLLECTION_GROUP index in `firestore.indexes.json`.
 
 Deploy and test, from `workers/push/`:
 
@@ -56,6 +65,11 @@ Deploy and test, from `workers/push/`:
 npx wrangler deploy
 npx vitest run
 ```
+
+Smoke test that proves the service account works:
+
+- Unauthenticated, each route returns 401 (`-H "Authorization: "` omitted) — this only proves auth.
+- Authenticated, `POST /recount-rating` must return `200 {"rating":…,"count":…}`. A 500 `upstream` means the service-account secret or an index is broken.
 
 Typecheck:
 
@@ -66,7 +80,16 @@ npx tsc --ignoreConfig --noEmit --target es2022 --module esnext --moduleResoluti
 Required secrets (set with `npx wrangler secret put`, never in the repo; also in gitignored `.dev.vars` for local `wrangler dev`):
 
 - `FCM_PROJECT_ID` (required) — Firebase project id, also the ID-token `aud`
-- `FCM_SERVICE_ACCOUNT_JSON` (required) — Firebase service-account key JSON
+- `FCM_SERVICE_ACCOUNT_JSON` (required) — Firebase service-account key JSON, piped raw from the key file — never a re-typed or escaped copy:
+
+  ```bash
+  # PowerShell
+  Get-Content key.json -Raw | npx wrangler secret put FCM_SERVICE_ACCOUNT_JSON
+  # bash
+  cat key.json | npx wrangler secret put FCM_SERVICE_ACCOUNT_JSON
+  ```
+
+  A malformed secret makes every route that uses Firestore/FCM return 500 `upstream`.
 - `HUAWEI_APP_ID`, `HUAWEI_APP_SECRET` (optional) — without them, Huawei devices are skipped
 
 KV binding: `PUSH_KV` (hourly push counters per user), declared in `wrangler.toml`.
@@ -105,7 +128,8 @@ have unique passwords kept in the gitignored `scripts/seed-restaurants.credentia
 ## Pre-launch checklist
 
 - [x] Firestore rules + indexes deployed.
-- [x] Worker deployed, all four routes return 401 without a token.
+- [x] Worker deployed; routes return 401 without a token, and authenticated `POST /recount-rating` returns `200 {"rating":…,"count":…}`.
+- [x] Promotion notifications wired and proven live (owner announce → recipient inbox readable through rules; non-owner gets 403).
 - [x] 50 seeded restaurant accounts rotated to unique passwords.
 - [x] All source files committed; a fresh clone builds.
 - [ ] Notifications of kind `reservation` now require a `reservationId` — installs older than this release will not produce them. Rebuild and release the app so installs update.

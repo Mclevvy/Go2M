@@ -619,6 +619,28 @@ private async notify(uid: string, kind: 'review' | 'reply', title: string, body:
     if (!res.ok) throw { code: `recount_http_${res.status}` };
   }
 
+  /**
+   * Asks the push Worker to notify everyone who favourited the listing. Same
+   * shape as recountRating: the Worker checks that the caller owns the listing
+   * and builds the deep link itself, so the client sends neither.
+   */
+  private async announcePromotion(restaurantId: string, title: string, body: string) {
+    const base = environment.pushWorkerUrl;
+    if (!base) return;
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) return;
+    // The Worker rejects a title over 120 or a body over 400, and an empty
+    // either would arrive as a blank notification.
+    const heading = title.trim().slice(0, 120) || 'New promotion';
+    const summary = body.trim().slice(0, 400) || 'New promotion available';
+    const res = await fetch(`${base}/promote`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurantId, title: heading, body: summary }),
+    });
+    if (!res.ok) throw { code: `promote_http_${res.status}` };
+  }
+
   // ---------- promotions ----------
 
   async getPromotions(uid: string): Promise<Promotion[]> {
@@ -631,6 +653,10 @@ private async notify(uid: string, kind: 'review' | 'reply', title: string, body:
   async addPromotion(uid: string, promo: Omit<Promotion, 'id'>): Promise<Promotion> {
     const ref = await addDoc(collection(db, 'restaurants', uid, 'promotions'), promo);
     await updateDoc(doc(db, 'restaurants', uid), { promo: promo.title });
+    // Stored past this point: a failed announcement must never read as "promotion
+    // not created", or the owner creates a second one.
+    void this.announcePromotion(uid, promo.title, promo.discount)
+      .catch(e => console.warn('[restaurant] promotion announce failed', e?.code ?? 'unknown'));
     return { id: ref.id, ...promo };
   }
 

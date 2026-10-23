@@ -111,6 +111,18 @@ type RecountFixtures = {
   writeStatus?: number;
 };
 
+/**
+ * Fixtures for POST /promote: the listing doc, the uid segments the favourites
+ * collection-group query returns, and the http status of the query and the commit.
+ */
+type PromoteFixtures = {
+  /** Http status of GET restaurants/{rid}; 404 = the listing does not exist. */
+  listingStatus?: number;
+  fans?: string[];
+  queryStatus?: number;
+  commitStatus?: number;
+};
+
 /** REST field values back to plain JS, for the assertions. */
 const plain = (fields: Record<string, any> = {}): Record<string, any> =>
   Object.fromEntries(
@@ -132,7 +144,7 @@ const restFields = (data: Record<string, unknown>): Record<string, any> =>
   );
 
 /** Routes the upstream calls the Worker makes; records what it asked for. */
-function install(options: { devices?: { id: string; token: string; platform?: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any }; huaweiSend?: (token: string) => { status: number; body: any }; identity?: IdentityFixtures; ack?: AckFixtures; recount?: RecountFixtures } = {}) {
+function install(options: { devices?: { id: string; token: string; platform?: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any }; huaweiSend?: (token: string) => { status: number; body: any }; identity?: IdentityFixtures; ack?: AckFixtures; recount?: RecountFixtures; promote?: PromoteFixtures } = {}) {
   const deleted: string[] = [];
   const messages: { token: string; title: string; body: string; data: any }[] = [];
   const huaweiMessages: any[] = [];
@@ -142,6 +154,9 @@ function install(options: { devices?: { id: string; token: string; platform?: st
   const conversations: { id: string; paths: string[]; fields: Record<string, any> }[] = [];
   const ackWrites: { conversationId: string; messageId: string; fields: Record<string, any> }[] = [];
   const recountWrites: { id: string; paths: string[]; fields: Record<string, any> }[] = [];
+  const promoteQueries: any[] = [];
+  const promoteCommits: any[][] = [];
+  const inboxRequests: { url: string; query: any }[] = [];
   let queries = 0;
   let jwksFetches = 0;
   vi.stubGlobal(
@@ -163,8 +178,31 @@ function install(options: { devices?: { id: string; token: string; platform?: st
       }
       if (url.startsWith('https://firestore.googleapis.com')) {
         tokenHeaders.push(init?.headers?.Authorization);
+        // POST /promote reads and its single batch write, before the inbox query
+        // below so its collection-group query is never parsed as an inbox one.
+        if (options.promote) {
+          if (url.endsWith(':runQuery')) {
+            const query = JSON.parse(init.body).structuredQuery;
+            promoteQueries.push(query);
+            if (options.promote.queryStatus && options.promote.queryStatus !== 200) return json(options.promote.queryStatus, { error: { status: 'UNAVAILABLE' } });
+            const rows = (options.promote.fans ?? []).map(uid => JSON.stringify({
+              document: { name: `projects/${PROJECT}/databases/(default)/documents/users/${uid}/favorites/r1`, fields: {} },
+            }));
+            return new Response(rows.join(''), { status: 200 });
+          }
+          if (url.endsWith(':commit')) {
+            promoteCommits.push(JSON.parse(init.body).writes);
+            return json(options.promote.commitStatus ?? 200, {});
+          }
+          const listing = url.split('?')[0].match(/\/documents\/restaurants\/([^/?]+)$/);
+          if (listing && method === 'GET') {
+            const status = options.promote.listingStatus ?? 200;
+            return status === 200 ? json(200, { fields: {} }) : json(status, { error: { status: 'NOT_FOUND' } });
+          }
+        }
         if (url.endsWith(':runQuery')) {
           queries++;
+          inboxRequests.push({ url, query: JSON.parse(init.body).structuredQuery });
           if (options.inboxStatus && options.inboxStatus !== 200) return json(options.inboxStatus, { error: { status: 'UNAVAILABLE' } });
           return inboxStream(JSON.parse(init.body).structuredQuery, options.inbox);
         }
@@ -288,7 +326,7 @@ function install(options: { devices?: { id: string; token: string; platform?: st
       throw new Error(`unexpected fetch ${method} ${url}`);
     }),
   );
-  return { deleted, messages, huaweiMessages, tokenHeaders, patches, lookups, conversations, ackWrites, recountWrites, queries: () => queries, jwksFetches: () => jwksFetches };
+  return { deleted, messages, huaweiMessages, tokenHeaders, patches, lookups, conversations, ackWrites, recountWrites, promoteQueries, promoteCommits, inboxRequests, queries: () => queries, jwksFetches: () => jwksFetches };
 }
 
 /**
@@ -361,6 +399,14 @@ async function recount(body: unknown, over: Partial<Env> = {}, auth: string | nu
   if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
   else if (auth) headers.Authorization = auth;
   return worker.fetch(new Request('https://push.example/recount-rating', { method: 'POST', headers, body: JSON.stringify(body) }), env(over));
+}
+
+/** POST /promote in the same conventions as post(): null = the fixture token, '' = none. */
+async function promote(body: unknown, over: Partial<Env> = {}, auth: string | null = null) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
+  else if (auth) headers.Authorization = auth;
+  return worker.fetch(new Request('https://push.example/promote', { method: 'POST', headers, body: JSON.stringify(body) }), env(over));
 }
 
 const push = { to: UID, kind: 'review', title: TITLE, body: BODY, link: LINK };
@@ -553,6 +599,18 @@ describe('POST /push inbox binding', () => {
     expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
     expect(messages).toHaveLength(1);
     expect(kv.store.get(`push:${UID}`)).toBe('1'); // a real event spends quota
+  });
+
+  it('scopes the inbox query by URL and sends no parent inside structuredQuery.from', async () => {
+    const { inboxRequests } = install();
+
+    expect((await post(push)).status).toBe(200);
+
+    expect(inboxRequests).toHaveLength(1);
+    // The REST API rejects `parent` inside from[]: the recipient path is the URL.
+    expect(inboxRequests[0].url.endsWith(`/users/${UID}:runQuery`)).toBe(true);
+    expect(inboxRequests[0].query.from[0]).not.toHaveProperty('parent');
+    expect(inboxRequests[0].query.from[0].collectionId).toBe('notifications');
   });
 
   it('400s and spends nothing when no inbox doc matches (no send, no recipient quota burn)', async () => {
@@ -1242,5 +1300,160 @@ describe('POST /recount-rating', () => {
 
     install({ recount: { ratings: [5], writeStatus: 500 } });
     expect((await recount({ restaurantId: OWNER })).status).toBe(500);
+  });
+});
+
+describe('POST /promote', () => {
+  const OWNER = 'caller-1'; // restaurants/{rid}: the doc id is the owner uid
+  const promo = { restaurantId: OWNER, title: 'Half price today', body: 'Come in before 6pm.' };
+  const path = (uid: string) => `/documents/users/${uid}/notifications/promo-`;
+
+  it('writes every favouriter inbox doc in one commit, then pushes each one', async () => {
+    const { promoteCommits, messages, promoteQueries } = install({ promote: { fans: ['fan-a', 'fan-b'] } });
+
+    const res = await promote(promo);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ recipients: 2, sent: 2, pruned: 0, truncated: false });
+    // The collection-group query that the new index makes possible.
+    expect(promoteQueries[0].from).toEqual([{ collectionId: 'favorites', allDescendants: true }]);
+    expect(promoteQueries[0].limit).toBe(21);
+    expect(promoteCommits).toHaveLength(1); // one :commit, never one request per recipient
+    const writes = promoteCommits[0];
+    expect(writes).toHaveLength(2);
+    expect(writes.map(w => w.update.name)).toEqual([
+      expect.stringContaining(`${path('fan-a')}`),
+      expect.stringContaining(`${path('fan-b')}`),
+    ]);
+    expect(new Set(writes.map(w => w.update.name)).size).toBe(2);
+    expect(writes[0].update.fields).toEqual({
+      to: { stringValue: 'fan-a' },
+      kind: { stringValue: 'promotion' },
+      title: { stringValue: promo.title },
+      body: { stringValue: promo.body },
+      link: { stringValue: `/tabs/place/${OWNER}` },
+      read: { booleanValue: false },
+    });
+    expect(writes[0].updateTransforms).toEqual([{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }]);
+    // One push per fan, carrying the server-set link.
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toMatchObject({ notification: { title: promo.title, body: promo.body }, data: { kind: 'promotion', link: `/tabs/place/${OWNER}` } });
+  });
+
+  it('pushes to one non-Huawei device per fan and leaves the rest untouched', async () => {
+    const { messages, huaweiMessages, deleted } = install({
+      devices: [
+        { id: 'android-a', token: 'android-a', platform: 'android' },
+        { id: 'huawei-a', token: 'huawei-a', platform: 'huawei' },
+        { id: 'android-b', token: 'android-b', platform: 'android' },
+      ],
+      promote: { fans: ['fan-a'] },
+    });
+
+    const res = await promote(promo);
+
+    expect(await res.json()).toEqual({ recipients: 1, sent: 1, pruned: 0, truncated: false });
+    expect(messages.map(m => m.token)).toEqual(['android-a']); // the first non-Huawei device only
+    expect(huaweiMessages).toEqual([]); // dormant: no HMS call
+    expect(deleted).toEqual([]); // the Huawei doc is neither sent nor pruned
+  });
+
+  it('truncates at MAX_FANS (21 rows prove there are more) and flags it', async () => {
+    const fans = Array.from({ length: 21 }, (_, i) => `fan-${i}`);
+    const { promoteCommits, messages } = install({ promote: { fans } });
+
+    const res = await promote(promo);
+
+    expect(await res.json()).toEqual({ recipients: 20, sent: 20, pruned: 0, truncated: true });
+    expect(promoteCommits[0]).toHaveLength(20);
+    expect(messages).toHaveLength(20);
+  });
+
+  it('dedupes and never notifies the owner', async () => {
+    const { promoteCommits, messages } = install({ promote: { fans: ['fan-a', OWNER, 'fan-a'] } });
+
+    const res = await promote(promo);
+
+    expect(await res.json()).toEqual({ recipients: 1, sent: 1, pruned: 0, truncated: false });
+    expect(promoteCommits[0]).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+  });
+
+  it('answers 200 with nothing written when nobody favourited it', async () => {
+    const { promoteCommits, messages } = install({ promote: { fans: [] } });
+
+    const res = await promote(promo);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ recipients: 0, sent: 0, pruned: 0, truncated: false });
+    expect(promoteCommits).toEqual([]); // no empty :commit
+    expect(messages).toEqual([]);
+  });
+
+  it('rejects a missing token (401) and a malformed body (400), spending nothing', async () => {
+    const kv = new FakeKV();
+    const { promoteCommits } = install({ promote: { fans: ['fan-a'] } });
+
+    expect((await promote(promo, { PUSH_KV: kv }, '')).status).toBe(401);
+    for (const body of [{}, { ...promo, restaurantId: 'a/b' }, { ...promo, title: '  ' }, { ...promo, title: 'x'.repeat(121) }, { ...promo, body: '' }, { ...promo, body: 'y'.repeat(401) }, { ...promo, title: 5 }]) {
+      const res = await promote(body, { PUSH_KV: kv });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json(), JSON.stringify(body)).toEqual({ error: 'bad_payload' });
+    }
+    expect(kv.store.size).toBe(0);
+    expect(promoteCommits).toEqual([]);
+  });
+
+  it("refuses a caller who is not the listing's owner, before spending quota", async () => {
+    const kv = new FakeKV();
+    const { promoteCommits, messages } = install({ promote: { fans: ['fan-a'] } });
+
+    const res = await promote({ ...promo, restaurantId: 'r1' }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'forbidden' });
+    expect(kv.store.size).toBe(0);
+    expect(promoteCommits).toEqual([]);
+    expect(messages).toEqual([]);
+  });
+
+  it('404s a listing document that does not exist instead of promoting a shell listing', async () => {
+    const { promoteCommits } = install({ promote: { listingStatus: 404, fans: ['fan-a'] } });
+
+    const res = await promote(promo);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_found' });
+    expect(promoteCommits).toEqual([]);
+  });
+
+  it('refuses a suspended caller with 403 before any read, spending no quota', async () => {
+    const kv = new FakeKV();
+    const { promoteCommits } = install({ identity: { disabled: true }, promote: { fans: ['fan-a'] } });
+
+    const res = await promote(promo, { PUSH_KV: kv });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'suspended' });
+    expect(kv.store.size).toBe(0);
+    expect(promoteCommits).toEqual([]);
+  });
+
+  it('caps the owner at 2/hr without consuming more once spent, and 500s when the query or the commit fails', async () => {
+    const kv = new FakeKV();
+    kv.store.set('promo:from:caller-1', '2');
+    const over = install({ promote: { fans: ['fan-a'] } });
+    expect((await promote(promo, { PUSH_KV: kv })).status).toBe(429);
+    expect(kv.store.get('promo:from:caller-1')).toBe('2');
+    expect(over.promoteCommits).toEqual([]);
+
+    const unreadable = install({ promote: { queryStatus: 503 } });
+    expect((await promote(promo)).status).toBe(500);
+    expect(unreadable.promoteCommits).toEqual([]);
+
+    const failed = install({ promote: { fans: ['fan-a'], commitStatus: 500 } });
+    expect((await promote(promo)).status).toBe(500);
+    expect(failed.promoteCommits).toHaveLength(1); // attempted, refused: no pushes
+    expect(failed.messages).toEqual([]);
   });
 });

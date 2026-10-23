@@ -1,8 +1,48 @@
-import { describe, expect, it } from 'vitest';
-import {
-  applyPhotoFields, diagnosePlaceReviewWrite, droppedAspects, isVisibleToCustomers,
-  profileProbeDetail, reviewAuthorName, reviewComment, reviewWritePlan, revisionPath,
-} from './restaurant.service';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Injector } from '@angular/core';
+
+// The promotion tests need the service fresh per test (see newService), so only
+// the package import below is mocked, in the notification.service.spec.ts style:
+// string paths, one shared array, real SDK underneath.
+const push = vi.hoisted(() => ({
+  writes: [] as { path: string; data: any }[],
+  getIdToken: vi.fn(async () => 'id-token-1'),
+}));
+
+vi.mock('firebase/firestore', async importOriginal => {
+  const actual = await importOriginal<typeof import('firebase/firestore')>();
+  return {
+    ...actual,
+    collection: (_db: unknown, ...p: string[]) => p.join('/'),
+    doc: (_db: unknown, ...p: string[]) => p.join('/'),
+    addDoc: async (path: string, data: any) => {
+      push.writes.push({ path, data });
+      return { id: 'promo-1' };
+    },
+    updateDoc: async (path: string, data: any) => void push.writes.push({ path, data }),
+  };
+});
+
+// The pure helpers are captured in beforeAll rather than a static import:
+// restaurant.service pulls in ../firebase, and importing that while the async
+// mock above resolves trips a circular-init TDZ (account.service.spec.ts carries
+// the same note). One import serves every sync test.
+type Svc = typeof import('./restaurant.service');
+let applyPhotoFields!: Svc['applyPhotoFields'];
+let diagnosePlaceReviewWrite!: Svc['diagnosePlaceReviewWrite'];
+let droppedAspects!: Svc['droppedAspects'];
+let isVisibleToCustomers!: Svc['isVisibleToCustomers'];
+let profileProbeDetail!: Svc['profileProbeDetail'];
+let reviewAuthorName!: Svc['reviewAuthorName'];
+let reviewComment!: Svc['reviewComment'];
+let reviewWritePlan!: Svc['reviewWritePlan'];
+let revisionPath!: Svc['revisionPath'];
+
+beforeAll(async () => {
+  ({ applyPhotoFields, diagnosePlaceReviewWrite, droppedAspects, isVisibleToCustomers,
+    profileProbeDetail, reviewAuthorName, reviewComment, reviewWritePlan, revisionPath } =
+    await import('./restaurant.service'));
+});
 
 describe('isVisibleToCustomers', () => {
   it('shows approved listings', () => {
@@ -260,5 +300,112 @@ describe('profileProbeDetail', () => {
     const d = profileProbeDetail('u1', 'permission-denied');
     expect(d).toContain('permission-denied');
     expect(d).not.toContain('older than firestore.rules');
+  });
+});
+
+describe('addPromotion announce', () => {
+  const WORKER_URL = 'https://push.example';
+  const fetchMock = vi.fn();
+  const flush = () => new Promise<void>(r => setTimeout(r, 0));
+  let originalUrl = '';
+  let authDouble: { currentUser?: unknown };
+
+  const promo = (patch: Partial<{ title: string; discount: string }> = {}) => ({
+    title: '20% OFF Cheeseburger', discount: '20% off', foodItem: 'Cheeseburger',
+    terms: 'Dine in only', startAt: 1, endAt: 2, ...patch,
+  });
+
+  // `ng test` shares the module registry across spec files in a worker, so a
+  // restaurant.service imported earlier keeps the real Firestore and ignores the
+  // mock above. Reset and import fresh per test, as notification.service.spec.ts
+  // does. Auth is real (the mock is rejected for relative imports), so the token
+  // is faked by an own `currentUser` property that afterEach removes again.
+  async function newService() {
+    vi.resetModules();
+    const [{ RestaurantService }, { NotificationService }, { auth }, { environment }] = await Promise.all([
+      import('./restaurant.service'),
+      import('./notification.service'),
+      import('../firebase'),
+      import('../../environments/environment'),
+    ]);
+    // Set on the freshly imported instance: resetModules gave the service its own
+    // environment module, so mutating an earlier one would not reach it.
+    environment.pushWorkerUrl = WORKER_URL;
+    authDouble = auth;
+    Object.defineProperty(auth, 'currentUser', {
+      configurable: true, value: { getIdToken: push.getIdToken },
+    });
+    return Injector.create({
+      providers: [
+        { provide: RestaurantService, useClass: RestaurantService },
+        { provide: NotificationService, useValue: { notify: vi.fn() } },
+      ],
+    }).get(RestaurantService);
+  }
+
+  beforeEach(async () => {
+    originalUrl = (await import('../../environments/environment')).environment.pushWorkerUrl;
+    push.writes.length = 0;
+    push.getIdToken.mockReset();
+    push.getIdToken.mockResolvedValue('id-token-1');
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete authDouble?.currentUser;
+    (await import('../../environments/environment')).environment.pushWorkerUrl = originalUrl;
+  });
+
+  it('stores the promotion, then POSTs to the Worker with the bearer token and the discount as the body', async () => {
+    const saved = await (await newService()).addPromotion('owner-1', promo());
+    await flush();
+
+    expect(saved).toEqual({ id: 'promo-1', ...promo() });
+    expect(push.writes).toEqual([
+      { path: 'restaurants/owner-1/promotions', data: promo() },
+      { path: 'restaurants/owner-1', data: { promo: '20% OFF Cheeseburger' } },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, any];
+    expect(url).toBe(`${WORKER_URL}/promote`);
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer id-token-1');
+    expect(JSON.parse(init.body)).toEqual({
+      restaurantId: 'owner-1', title: '20% OFF Cheeseburger', body: '20% off',
+    });
+  });
+
+  it('falls back to a one-line body, capped at 400 chars, instead of sending a blank or rejected one', async () => {
+    await (await newService()).addPromotion('owner-1', promo({ discount: '' }));
+    await (await newService()).addPromotion('owner-1', promo({ discount: ' x'.repeat(300) }));
+    await flush();
+
+    const bodies = fetchMock.mock.calls.map(c => JSON.parse(c[1].body).body as string);
+    expect(bodies[0]).toBe('New promotion available');
+    expect(bodies[1].length).toBe(400);
+  });
+
+  it('never fails the creation when the announce is refused or unreachable', async () => {
+    const failures = [
+      () => Promise.resolve({ ok: false, status: 500 }),
+      () => Promise.reject(new TypeError('network down')),
+    ];
+    for (const fail of failures) {
+      fetchMock.mockReset();
+      fetchMock.mockImplementationOnce(fail);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await expect((await newService()).addPromotion('owner-1', promo())).resolves.toMatchObject({ id: 'promo-1' });
+      await flush();
+
+      // Logged once, with the code only: never the token or the promo text.
+      expect(warn).toHaveBeenCalledWith('[restaurant] promotion announce failed', expect.any(String));
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('id-token-1');
+      warn.mockRestore();
+    }
   });
 });

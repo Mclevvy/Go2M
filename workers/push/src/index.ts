@@ -24,6 +24,12 @@
  * may not write the aggregate (a tampered app could skew any listing's score),
  * so the same service account derives it from the source documents.
  *
+ * POST /promote — the owner's promotion lands in the inbox of every customer who
+ * favourited the listing, and a push follows. users/{uid}/favorites is owner-read
+ * only in firestore.rules, so a client cannot enumerate the fans: the
+ * collection-group query runs here, with the service account. Same token gate,
+ * codes only.
+ *
  * Secrets (never in the repo): FCM_SERVICE_ACCOUNT_JSON and FCM_PROJECT_ID are
  * required. HUAWEI_APP_ID and HUAWEI_APP_SECRET are optional and dormant: with
  * either unset, huawei-platform devices are skipped (not sent, not pruned).
@@ -244,12 +250,14 @@ const atLeast = (fieldPath: string, iso: string) => ({ fieldFilter: { field: { f
 const INBOX_WINDOW_MS = 15 * 60_000;
 
 async function inboxBacked(env: Env, payload: any): Promise<boolean> {
-  const res = await fetch(`${FIRESTORE}/${DOCS(env)}:runQuery`, {
+  // The parent collection is named by the URL: the REST API rejects a `parent`
+  // key inside structuredQuery.from.
+  const res = await fetch(`${FIRESTORE}/${DOCS(env)}/users/${enc(payload.to)}:runQuery`, {
     method: 'POST',
     headers: { ...(await bearer(env)), 'content-type': 'application/json' },
     body: JSON.stringify({
       structuredQuery: {
-        from: [{ parent: `${DOCS(env)}/users/${enc(payload.to)}`, collectionId: 'notifications' }],
+        from: [{ collectionId: 'notifications' }],
         where: {
           compositeFilter: {
             op: 'AND',
@@ -767,6 +775,155 @@ async function recountRating(request: Request, env: Env, origin: string): Promis
   return json(200, { rating, count }, origin);
 }
 
+// ---------- promotion fan-out ----------
+
+const CAP_PROMO = 2; // promotions per owner per hour
+// consume() is a non-atomic read-then-put, so a same-window burst can pass the
+// cap; accepted because each pass is bounded to MAX_FANS inbox docs and one push
+// per fan, and an atomic counter needs a Durable Object.
+// Bounded like MAX_REVIEWS, and honest about the real cost: one push target per
+// fan keeps a 20-fan request inside the Workers free-plan 50-subrequest budget
+// (~46 worst case); multi-device fan-out needs a queue.
+const MAX_FANS = 20;
+const FAN_SLICE = 5; // recipients pushed concurrently, to bound per-isolate CPU
+
+/**
+ * POST /promote { restaurantId, title, body } — the owner's promotion is written
+ * into every favouriter's inbox and pushed. The listing id IS the owner uid, so
+ * nobody promotes another restaurant. Clients cannot enumerate favouriters, so
+ * the collection-group query runs here with the service account. Codes only:
+ * never a uid, a title or a body.
+ */
+async function promote(request: Request, env: Env, origin: string): Promise<Response> {
+  let caller: string;
+  try {
+    caller = await verifyIdToken(request.headers.get('Authorization'), env.FCM_PROJECT_ID);
+  } catch {
+    return json(401, { error: 'unauthorized' }, origin);
+  }
+  if (!env.FCM_PROJECT_ID || !env.FCM_SERVICE_ACCOUNT_JSON) {
+    console.warn('[promote] missing FCM_PROJECT_ID / FCM_SERVICE_ACCOUNT_JSON');
+    return json(500, { error: 'misconfigured' }, origin);
+  }
+  const suspended = await isSuspended(env, caller);
+  if (suspended === null) return json(500, { error: 'upstream' }, origin);
+  if (suspended) return json(403, { error: 'suspended' }, origin);
+
+  let payload: any;
+  try {
+    payload = await request.json();
+  } catch {
+    return json(400, { error: 'bad_payload' }, origin);
+  }
+  const { restaurantId: rid, title, body } = payload ?? {};
+  // Same caps as the /push LIMITS table.
+  if (typeof rid !== 'string' || !RID_RE.test(rid)
+    || typeof title !== 'string' || !title.trim() || title.length > 120
+    || typeof body !== 'string' || !body.trim() || body.length > 400) {
+    return json(400, { error: 'bad_payload' }, origin);
+  }
+  if (caller !== rid) return json(403, { error: 'forbidden' }, origin);
+  if (!(await consume(env.PUSH_KV, `promo:from:${caller}`, CAP_PROMO))) return json(429, { error: 'rate_limited' }, origin);
+
+  // Same reason as /recount-rating: a promotion must never create a shell listing.
+  const listing = await fetch(`${FIRESTORE}/${DOCS(env)}/restaurants/${enc(rid)}`, { headers: await bearer(env) })
+    .catch(e => {
+      console.warn('[promote] listing read failed', safeCode(e));
+      return null;
+    });
+  if (listing?.status === 404) return json(404, { error: 'not_found' }, origin);
+  if (!listing?.ok) return json(500, { error: 'upstream' }, origin);
+
+  let names: string[];
+  try {
+    const res = await fetch(`${FIRESTORE}/${DOCS(env)}:runQuery`, {
+      method: 'POST',
+      headers: { ...(await bearer(env)), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'favorites', allDescendants: true }],
+          where: equals('placeId', { stringValue: rid }),
+          // One extra row is how "more fans exist than this promotion serves" is known.
+          limit: MAX_FANS + 1,
+        },
+      }),
+    });
+    if (!res.ok) return json(500, { error: 'upstream' }, origin);
+    names = parseStream(await res.text())
+      .map(row => row?.document?.name)
+      .filter((name: unknown): name is string => typeof name === 'string');
+  } catch (e) {
+    console.warn('[promote] favourites read failed', safeCode(e));
+    return json(500, { error: 'upstream' }, origin);
+  }
+
+  const truncated = names.length > MAX_FANS;
+  // The uid is the `users/{uid}` segment, matched rather than split by index.
+  const uids = new Set<string>();
+  for (const name of names.slice(0, MAX_FANS)) {
+    const uid = name.match(/\/documents\/users\/([^/]+)\/favorites\/[^/]+$/)?.[1];
+    if (uid && uid !== caller) uids.add(uid);
+  }
+  const fans = [...uids];
+
+  const stamp = Date.now();
+  const link = `/tabs/place/${rid}`;
+  // Unique ids, so the upsert semantics are always a create and a retry never
+  // collides with an earlier promotion's docs.
+  const writes = fans.map((uid, i) => ({
+    update: {
+      name: `${DOCS(env)}/users/${enc(uid)}/notifications/promo-${stamp}-${i}`,
+      fields: {
+        to: { stringValue: uid },
+        kind: { stringValue: 'promotion' },
+        title: { stringValue: title },
+        body: { stringValue: body },
+        link: { stringValue: link },
+        read: { booleanValue: false },
+      },
+    },
+    updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+  }));
+
+  // One :commit, never a request per recipient: all inbox docs land together,
+  // and only then does the first push go out.
+  if (writes.length) {
+    const committed = await fetch(`${FIRESTORE}/${DOCS(env)}:commit`, {
+      method: 'POST',
+      headers: { ...(await bearer(env)), 'content-type': 'application/json' },
+      body: JSON.stringify({ writes }),
+    }).catch(e => {
+      console.warn('[promote] commit failed', safeCode(e));
+      return null;
+    });
+    if (!committed?.ok) return json(500, { error: 'upstream' }, origin);
+  }
+
+  let sent = 0;
+  let pruned = 0;
+  for (let i = 0; i < fans.length; i += FAN_SLICE) {
+    await Promise.all(fans.slice(i, i + FAN_SLICE).map(async uid => {
+      let devices: { id: string; token: string; platform: string }[];
+      try {
+        // One target per fan: a 300-doc page must never become 300 sends. Huawei
+        // is dormant here like in /push: skipped, not sent, not pruned.
+        devices = (await listDevices(env, uid)).filter(d => d.platform !== 'huawei').slice(0, 1);
+      } catch (e) {
+        console.warn('[promote] device load failed', safeCode(e));
+        return;
+      }
+      for (const device of devices) {
+        const outcome = await fcmSend(env, device, { kind: 'promotion', title, body, link });
+        if (outcome === 'sent') sent++;
+        else if (outcome === 'dead') {
+          try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[promote] prune failed', safeCode(e)); }
+        }
+      }
+    }));
+  }
+  return json(200, { recipients: fans.length, sent, pruned, truncated }, origin);
+}
+
 // ---------- handler ----------
 
 /**
@@ -795,6 +952,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === '/identity' && request.method === 'POST') return identity(request, env, origin);
   if (path === '/reservation-ack' && request.method === 'POST') return reservationAck(request, env, origin);
   if (path === '/recount-rating' && request.method === 'POST') return recountRating(request, env, origin);
+  if (path === '/promote' && request.method === 'POST') return promote(request, env, origin);
   if (request.method !== 'POST' || path !== '/push') return json(404, { error: 'not_found' }, origin);
 
   let caller: string;
@@ -845,7 +1003,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   try {
     devices = await listDevices(env, uid);
   } catch (e) {
-    console.warn('[push] device load failed', codeOf(e));
+    console.warn('[push] device load failed', safeCode(e));
     return json(500, { error: 'upstream' }, origin);
   }
 
@@ -864,14 +1022,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const outcome = await fcmSend(env, device, payload);
     if (outcome === 'sent') sent++;
     else if (outcome === 'dead') {
-      try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[push] prune failed', codeOf(e)); }
+      try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[push] prune failed', safeCode(e)); }
     }
   }
   for (const device of huaweiDevices) {
     const outcome = await huaweiSend(env, device, payload);
     if (outcome === 'sent') sent++;
     else if (outcome === 'dead') {
-      try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[push] prune failed', codeOf(e)); }
+      try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[push] prune failed', safeCode(e)); }
     }
   }
   return json(200, { sent, pruned }, origin);
