@@ -118,6 +118,8 @@ type RecountFixtures = {
 type PromoteFixtures = {
   /** Http status of GET restaurants/{rid}; 404 = the listing does not exist. */
   listingStatus?: number;
+  /** `status` on the listing doc; absent = the legacy doc clients treat as approved. */
+  status?: string;
   fans?: string[];
   queryStatus?: number;
   commitStatus?: number;
@@ -196,8 +198,9 @@ function install(options: { devices?: { id: string; token: string; platform?: st
           }
           const listing = url.split('?')[0].match(/\/documents\/restaurants\/([^/?]+)$/);
           if (listing && method === 'GET') {
-            const status = options.promote.listingStatus ?? 200;
-            return status === 200 ? json(200, { fields: {} }) : json(status, { error: { status: 'NOT_FOUND' } });
+            const http = options.promote.listingStatus ?? 200;
+            const fields = options.promote.status === undefined ? {} : { status: { stringValue: options.promote.status } };
+            return http === 200 ? json(200, { fields }) : json(http, { error: { status: 'NOT_FOUND' } });
           }
         }
         if (url.endsWith(':runQuery')) {
@@ -1425,6 +1428,19 @@ describe('POST /promote', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'not_found' });
     expect(promoteCommits).toEqual([]);
+  });
+
+  it('refuses to advertise an unapproved listing, and still fans out a legacy doc with no status', async () => {
+    const rejected = install({ promote: { status: 'rejected', fans: ['fan-a'] } });
+    const refused = await promote(promo);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'forbidden' });
+    expect(rejected.promoteCommits).toEqual([]); // nothing written
+    expect(rejected.messages).toEqual([]);
+
+    const legacy = install({ promote: { fans: ['fan-a'] } }); // absent status: legacy-approved
+    expect(await (await promote(promo)).json()).toEqual({ recipients: 1, sent: 1, pruned: 0, truncated: false });
+    expect(legacy.promoteCommits).toHaveLength(1);
   });
 
   it('refuses a suspended caller with 403 before any read, spending no quota', async () => {

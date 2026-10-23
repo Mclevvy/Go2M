@@ -833,6 +833,12 @@ async function promote(request: Request, env: Env, origin: string): Promise<Resp
     });
   if (listing?.status === 404) return json(404, { error: 'not_found' }, origin);
   if (!listing?.ok) return json(500, { error: 'upstream' }, origin);
+  // A promotion must not advertise a listing customers cannot see. An absent
+  // status is the documented legacy case, which the client treats as approved.
+  const doc = (await listing.json().catch(() => null)) as any;
+  if (doc === null) return json(500, { error: 'upstream' }, origin);
+  const status = doc?.fields?.status?.stringValue;
+  if (status !== undefined && status !== 'approved') return json(403, { error: 'forbidden' }, origin);
 
   let names: string[];
   try {
