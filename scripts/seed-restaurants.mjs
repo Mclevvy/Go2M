@@ -149,7 +149,9 @@ function findKeys() {
 async function sbUpload(serviceRole, bytes, destPath) {
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${destPath}`, {
     method: 'POST',
-    headers: { apikey: serviceRole, authorization: `Bearer ${serviceRole}`, 'content-type': 'image/jpeg' },
+    // x-upsert: the seeded object paths are fixed, so a rerun must replace the
+    // existing object instead of failing with Supabase's 409 Duplicate.
+    headers: { apikey: serviceRole, authorization: `Bearer ${serviceRole}`, 'content-type': 'image/jpeg', 'x-upsert': 'true' },
     body: bytes,
   });
   if (!res.ok) throw new Error(`supabase upload ${destPath}: ${res.status} ${(await res.text()).slice(0, 160)}`);
@@ -319,6 +321,22 @@ if (VERIFY) {
 }
 
 // ---- live run (additive: reuse existing auth user/listing, never wipe) ----
+// A rerun reuses most accounts, whose passwords this run cannot know, so the
+// previous credentials file is the only record of them: load it, keep each
+// reused account's password, and carry over rows this run does not touch.
+const previous = {};
+let previousShared = null;
+try {
+  const prior = JSON.parse(readFileSync(CRED_PATH, 'utf8'));
+  previousShared = typeof prior.passwordShared === 'string' ? prior.passwordShared : null;
+  for (const o of prior.owners ?? []) {
+    if (o?.email) previous[o.email] = o;
+  }
+} catch (e) {
+  // Only a missing file means a first run. A corrupt or unreadable credentials
+  // file must stop the run before the rewrite, or the only password record dies.
+  if (e?.code !== 'ENOENT') throw e;
+}
 const pwAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const sharedPw = [...Array(16)].map(() => pwAlphabet[Math.floor(Math.random() * pwAlphabet.length)]).join('');
 const owners = [];
@@ -326,11 +344,16 @@ const failures = [];
 for (const m of mapping) {
   try {
     let uid;
+    let password;
     try {
       uid = (await auth.getUserByEmail(m.email)).uid;
+      // Older files recorded only one top-level passwordShared; it is the best
+      // record available for an account reused from such a run.
+      password = previous[m.email]?.password ?? previousShared;
       console.log(`row ${m.index}: reuse ${m.email}`);
     } catch {
       uid = (await auth.createUser({ email: m.email, password: sharedPw, displayName: m.name })).uid;
+      password = sharedPw;
     }
     await db.doc(`users/${uid}`).set(
       { role: 'restaurant', fullName: m.name, email: m.email, createdAt: FieldValue.serverTimestamp() },
@@ -356,13 +379,25 @@ for (const m of mapping) {
         price: m.price, category: m.category, available: true, photo: dishPhoto,
       });
     } else console.log(`row ${m.index}: listing exists, skipped`);
-    owners.push({ ...m, uid, restaurantId: uid, logo, coverPhoto, dishPhoto });
+    owners.push({ ...m, uid, restaurantId: uid, password, logo, coverPhoto, dishPhoto });
     console.log(`row ${m.index}: ok ${m.name} (${m.distM}m)`);
   } catch (e) {
     failures.push({ row: m.index, email: m.email, error: String(e).slice(0, 200) });
     console.log(`row ${m.index}: FAILED ${String(e).slice(0, 160)}`);
   }
 }
-writeFileSync(CRED_PATH, JSON.stringify({ generatedAt: new Date().toISOString(), center: CENTER, seed: SEED, passwordShared: sharedPw, owners }, null, 2));
+const saved = owners.map((o) => ({
+  ...previous[o.email], ...o, password: o.password ?? previous[o.email]?.password ?? null,
+}));
+for (const [email, o] of Object.entries(previous)) {
+  if (!saved.some((s) => s.email === email)) saved.push(o);
+}
+// The legacy shared password is kept only while some owner still has no
+// per-owner password; once every row carries one, the field is dropped.
+const legacyShared = previousShared && saved.some((o) => !o.password) ? previousShared : null;
+writeFileSync(CRED_PATH, JSON.stringify({
+  generatedAt: new Date().toISOString(), center: CENTER, seed: SEED,
+  ...(legacyShared ? { passwordShared: legacyShared } : {}), owners: saved,
+}, null, 2));
 console.log(`\ndone: ${owners.length} ok, ${failures.length} failed. credentials: ${CRED_PATH}`);
 if (failures.length) { console.log(JSON.stringify(failures, null, 2)); process.exit(1); }

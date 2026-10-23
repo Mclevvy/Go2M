@@ -65,8 +65,8 @@ const LIMITS: [string, number][] = [
 
 /** FCM considers these statuses a dead token: stop sending, prune the doc. */
 const FCM_DEAD = new Set(['UNREGISTERED', 'NOT_FOUND', 'REGISTRATION_TOKEN_NOT_REGISTERED']);
-/** Huawei Push Kit considers these statuses a dead token. */
-const HUAWEI_DEAD = new Set(['80100003', '80100004']); // invalid device token, token not found
+/** Huawei Push Kit's "all tokens are invalid": the only code that may prune a device. */
+const HUAWEI_DEAD = new Set(['80300007']); // structure/expiry errors must never delete a device
 
 const JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const SCOPES = 'https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit';
@@ -656,31 +656,32 @@ async function huaweiSend(env: Env, device: { token: string }, payload: any): Pr
       method: 'POST',
       headers: { ...(await huaweiBearer(env)), 'content-type': 'application/json' },
       body: JSON.stringify({
-        token: [device.token],
-        android: {
-          notification: { title: payload.title, body: payload.body },
-          data: { kind: payload.kind, link: payload.link },
-        },
         validate_only: false,
+        message: {
+          token: [device.token],
+          android: {
+            notification: { title: payload.title, body: payload.body },
+            // Push Kit requires data as a JSON string, not an object.
+            data: JSON.stringify({ kind: payload.kind, link: payload.link }),
+          },
+        },
       }),
     });
   } catch (e) {
     console.warn('[push] huawei unreachable', codeOf(e));
     return 'failed';
   }
-  if (res.ok) return 'sent';
-  const { status, code } = await huaweiError(res);
-  if (HUAWEI_DEAD.has(status) || HUAWEI_DEAD.has(code)) return 'dead';
+  const code = await huaweiError(res);
+  if (res.ok && code === '80000000') return 'sent';
+  if (HUAWEI_DEAD.has(code)) return 'dead';
   console.warn('[push] huawei send failed', res.status, code);
   return 'failed';
 }
 
-async function huaweiError(res: Response): Promise<{ status: string; code: string }> {
-  const error = ((await res.json().catch(() => ({}))) as any) ?? {};
-  return {
-    status: typeof error.code === 'string' ? error.code : typeof error.status === 'string' ? error.status : 'UNKNOWN',
-    code: typeof error.code === 'string' ? error.code : 'UNKNOWN',
-  };
+/** Huawei answers { code, msg, requestId } at the top level; 'UNKNOWN' when unparseable. */
+async function huaweiError(res: Response): Promise<string> {
+  const body = ((await res.json().catch(() => ({}))) as any) ?? {};
+  return typeof body.code === 'string' ? body.code : 'UNKNOWN';
 }
 
 // ---------- rating recount ----------
@@ -735,9 +736,10 @@ async function recountRating(request: Request, env: Env, origin: string): Promis
   if (!listing?.ok) return json(500, { error: 'upstream' }, origin);
 
   if (caller !== rid) {
-    // Not the owner: the caller must have a review of this listing. An account
-    // being deleted is refused here (its review is already gone) — that last
-    // recount is skipped and the average refreshes on the next review.
+    // Not the owner: the caller must have a review of this listing, or its
+    // users/{uid}/myReviews/{rid} pointer. During account deletion the review is
+    // removed before this recount, and the pointer is the only proof left; it
+    // grants no new capability — any signed-in customer may review any listing.
     const own = await fetch(
       `${FIRESTORE}/${DOCS(env)}/restaurants/${enc(rid)}/reviews/${enc(caller)}`,
       { headers: await bearer(env) },
@@ -745,7 +747,16 @@ async function recountRating(request: Request, env: Env, origin: string): Promis
       console.warn('[recount] review read failed', safeCode(e));
       return null;
     });
-    if (!own?.ok) return json(403, { error: 'forbidden' }, origin);
+    if (!own?.ok) {
+      const pointer = await fetch(
+        `${FIRESTORE}/${DOCS(env)}/users/${enc(caller)}/myReviews/${enc(rid)}`,
+        { headers: await bearer(env) },
+      ).catch(e => {
+        console.warn('[recount] myReviews read failed', safeCode(e));
+        return null;
+      });
+      if (!pointer?.ok) return json(403, { error: 'forbidden' }, origin);
+    }
   }
 
   let body: any;

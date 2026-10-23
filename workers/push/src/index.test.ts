@@ -109,6 +109,8 @@ type RecountFixtures = {
   /** Ratings in the listing's review page, or the http status of a refused list read. */
   ratings?: number[] | number;
   writeStatus?: number;
+  /** Http status of GET users/{caller}/myReviews/{rid}; 404 = no pointer. */
+  pointerStatus?: number;
 };
 
 /**
@@ -226,6 +228,10 @@ function install(options: { devices?: { id: string; token: string; platform?: st
               documents: (options.recount.ratings ?? []).map(r => ({ fields: { rating: { integerValue: String(r) } } })),
             });
           }
+          // The caller's own review pointer, the fallback proof after a withdrawal.
+          if (/\/documents\/users\/[^/]+\/myReviews\/[^/?]+$/.test(path)) {
+            return json(options.recount.pointerStatus ?? 404, { fields: {} });
+          }
           const restaurant = path.match(/\/documents\/restaurants\/([^/?]+)$/);
           if (restaurant && method === 'PATCH') {
             const fields = plain(JSON.parse(init.body).fields);
@@ -323,7 +329,7 @@ function install(options: { devices?: { id: string; token: string; platform?: st
       if (url.startsWith('https://push-api.cloud.huawei.com/v1/')) {
         const body = JSON.parse(init.body);
         huaweiMessages.push(body);
-        const r = options.huaweiSend?.(body.token?.[0]) ?? { status: 200, body: { code: 200, msg: 'success' } };
+        const r = options.huaweiSend?.(body.message?.token?.[0]) ?? { status: 200, body: { code: '80000000', msg: 'success' } };
         return json(r.status, r.body);
       }
       throw new Error(`unexpected fetch ${method} ${url}`);
@@ -754,30 +760,41 @@ describe('POST /push payload limits', () => {
     expect(messages.map(m => m.token)).toEqual(['token-a', 'token-b']);
   });
 
-  it('sends to a Huawei device via the Huawei Push API', async () => {
-    const { huaweiMessages } = install({ devices: [{ id: 'h1', token: 'huawei-token-1', platform: 'huawei' }] });
+  it('sends to a Huawei device via the Huawei Push API, message envelope and string data', async () => {
+    const { huaweiMessages, deleted } = install({ devices: [{ id: 'h1', token: 'huawei-token-1', platform: 'huawei' }] });
     const res = await post(push);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
     expect(huaweiMessages).toHaveLength(1);
-    expect(huaweiMessages[0].token).toEqual(['huawei-token-1']);
-    expect(huaweiMessages[0].android.notification.title).toBe(TITLE);
-    expect(huaweiMessages[0].android.notification.body).toBe(BODY);
-    expect(huaweiMessages[0].android.data.kind).toBe('review');
-    expect(huaweiMessages[0].android.data.link).toBe(LINK);
-    expect(huaweiMessages[0].validate_only).toBe(false);
+    // Push Kit requires everything under `message` and `data` as a JSON string.
+    const sent = huaweiMessages[0];
+    expect(sent.message.token).toEqual(['huawei-token-1']);
+    expect(sent.message.android.notification).toEqual({ title: TITLE, body: BODY });
+    expect(typeof sent.message.android.data).toBe('string');
+    expect(JSON.parse(sent.message.android.data)).toEqual({ kind: 'review', link: LINK });
+    expect(sent.validate_only).toBe(false);
+    expect(deleted).toEqual([]); // 80000000: delivered, token kept
   });
 
-  it('prunes Huawei dead tokens (invalid device token)', async () => {
-    const { huaweiMessages, deleted } = install({
-      devices: [{ id: 'dead-huawei', token: 'dead-huawei-token', platform: 'huawei' }],
-      huaweiSend: () => ({ status: 400, body: { code: '80100003', msg: 'invalid device token' } }),
-    });
-    const res = await post(push);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sent: 0, pruned: 1 });
-    expect(deleted).toHaveLength(1);
-    expect(deleted[0]).toContain(`/users/${UID}/devices/dead-huawei`);
+  it('classifies by the top-level code: structure errors fail, all-tokens-invalid prunes', async () => {
+    const devices = [{ id: 'h1', token: 'huawei-token-1', platform: 'huawei' }];
+    const reply = (status: number, code: string) => install({ devices, huaweiSend: () => ({ status, body: { code, msg: 'x' } }) });
+
+    // A non-OK HTTP is a failure even when the code claims success.
+    const httpFailure = reply(500, '80000000');
+    expect(await (await post(push)).json()).toEqual({ sent: 0, pruned: 0 });
+    expect(httpFailure.deleted).toEqual([]);
+
+    // 80100003 is a malformed message: never delete a device for it.
+    const structure = reply(400, '80100003');
+    expect(await (await post(push)).json()).toEqual({ sent: 0, pruned: 0 });
+    expect(structure.deleted).toEqual([]);
+
+    // 80300007 is "all tokens are invalid": the only dead-token code.
+    const invalid = reply(200, '80300007');
+    expect(await (await post(push)).json()).toEqual({ sent: 0, pruned: 1 });
+    expect(invalid.deleted).toHaveLength(1);
+    expect(invalid.deleted[0]).toContain(`/users/${UID}/devices/h1`);
   });
 
   it('sends to both FCM and Huawei devices in the same batch', async () => {
@@ -1228,8 +1245,8 @@ describe('POST /recount-rating', () => {
     expect(recountWrites[0].id).toBe(RID);
   });
 
-  it('refuses a caller with no review of the listing, before reading reviews or writing', async () => {
-    const { recountWrites, queries } = install({ recount: { ownStatus: 404, ratings: [5] } });
+  it('refuses a caller with neither a review nor a pointer, before reading reviews or writing', async () => {
+    const { recountWrites, queries } = install({ recount: { ownStatus: 404, pointerStatus: 404, ratings: [5] } });
 
     const res = await recount({ restaurantId: RID });
 
@@ -1237,6 +1254,16 @@ describe('POST /recount-rating', () => {
     expect(await res.json()).toEqual({ error: 'forbidden' });
     expect(queries()).toBe(0);
     expect(recountWrites).toEqual([]);
+  });
+
+  it('accepts the myReviews pointer left behind when a withdrawn review is already gone', async () => {
+    const { recountWrites } = install({ recount: { ownStatus: 404, pointerStatus: 200, ratings: [4] } });
+
+    const res = await recount({ restaurantId: RID });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ rating: 4, count: 1 });
+    expect(recountWrites[0].id).toBe(RID);
   });
 
   it('404s a listing document that does not exist instead of creating a shell listing', async () => {

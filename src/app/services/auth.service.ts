@@ -76,16 +76,18 @@ export class AuthService {
       }
       // Best-effort device registration on every sign-in: denied stays
       // bell-only for the session, failure warns once inside PushService.
-      // Wrapped so a push-plugin failure on this device can never crash sign-in.
-      try { await this.push.register(uid); } catch { /* push is optional */ }
+      // Fired without awaiting (it can take up to 15s), so a slow or failing
+      // push plugin can never delay or fail sign-in.
+      void this.push.register(uid).catch(() => { /* push is optional */ });
       return valid;
     } catch (e) {
       // Offline or rules blocked the read. Keep the user signed in and offer to repair.
       this.needsProfile.set(true);
       this.disabled.set(false);
       console.warn('[auth] could not read users/' + uid, e);
-      // Wrapped so a push-plugin failure on this device can never crash sign-in.
-      try { await this.push.register(uid); } catch { /* push is optional */ }
+      // Fired without awaiting (it can take up to 15s), so a slow or failing
+      // push plugin can never delay or fail sign-in.
+      void this.push.register(uid).catch(() => { /* push is optional */ });
       return null;
     }
   }
