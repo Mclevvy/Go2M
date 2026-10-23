@@ -5,10 +5,12 @@
       <ion-label>Home</ion-label>
     </ion-tab-button>
 
-    <ion-tab-button tab="saved" href="/tabs/saved">
-      <ion-icon name="heart-outline"></ion-icon>
-      <ion-label>Saved</ion-label>
-    </ion-tab-button>
+    @if (!isRestaurant()) {
+      <ion-tab-button tab="saved" href="/tabs/saved">
+        <ion-icon name="heart-outline"></ion-icon>
+        <ion-label>Saved</ion-label>
+      </ion-tab-button>
+    }
 
     @if (isRestaurant()) {
       <ion-tab-button tab="manage" href="/tabs/manage">
@@ -16,6 +18,11 @@
         <ion-label>Manage</ion-label>
       </ion-tab-button>
     }
+
+    <ion-tab-button tab="reservations" href="/tabs/reservations">
+      <ion-icon name="calendar-outline"></ion-icon>
+      <ion-label>Reservations</ion-label>
+    </ion-tab-button>
 
     <ion-tab-button tab="account" href="/tabs/account">
       <ion-icon name="person-circle-outline"></ion-icon>

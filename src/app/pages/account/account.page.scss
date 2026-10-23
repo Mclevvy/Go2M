@@ -147,12 +147,12 @@
 
   &.restaurant {
     background: rgba(255, 199, 44, 0.25);
-    color: #7a5c00;
+    color: var(--go2m-ink-warning);
   }
 
   &.admin {
     background: rgba(56, 128, 255, 0.14);
-    color: #1f4fa8;
+    color: var(--go2m-ink-info);
   }
 }
 
@@ -181,5 +181,73 @@
     width: 50px;
     height: 50px;
     font-size: 1.2rem;
+  }
+}
+
+.biz-block {
+  display: block;
+  width: calc(100% - 28px);
+  min-height: 44px;
+  margin: 14px;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ion-card-background, #fff);
+  box-shadow: 0 4px 16px rgba(43, 33, 24, 0.08);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.biz-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+}
+
+.biz-pill {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+
+  &.open {
+    background: rgba(45, 211, 111, 0.95);
+  }
+}
+
+.biz-status {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+
+  &.pending {
+    background: rgba(255, 199, 44, 0.2);
+    color: var(--go2m-ink-warning);
+  }
+
+  &.approved {
+    background: rgba(35, 155, 86, 0.12);
+    color: var(--go2m-ink-success);
+  }
+
+  &.rejected,
+  &.suspended {
+    background: rgba(var(--ion-color-danger-rgb, 235, 68, 90), 0.12);
+    color: var(--ion-color-danger);
   }
 }

@@ -50,16 +50,16 @@ rules_version = '2';
  *      bool, list, map, set, number, path, timestamp, duration, latlng.
  *      A keyword that must be read as a field is written data['read'].
  *
- * Three things are still client-trusted and must move to a trusted backend
+ * Two things are still client-trusted and must move to a trusted backend
  * before launch:
- *   1. rating / ratingCount on restaurants (recountRating runs in the browser).
- *   2. the stats counters.
- *   3. notification delivery, which lets any signed-in client post into any
- *      other user's notification box.
- *   4. the review edit history, where the author writes their own archive and
+ *   1. the stats counters (bounded to a single +/-1 step per write).
+ *   2. the review edit history, where the author writes their own archive and
  *      can therefore forge or backdate an entry. It still requires lying about
  *      one's own review history, which is the least interesting attack surface
  *      here, so it is bounded rather than moved.
+ * rating/ratingCount now come from the push Worker's service account, and
+ * notification delivery proves the sender is the other party to a real review,
+ * thread, booking or listing — a signed-in client can no longer write either.
  * The rules below bound the damage (sane ranges, single-step deltas) but cannot
  * make a tampered client honest.
  */
@@ -79,7 +79,8 @@ service cloud.firestore {
 
     function isAdmin() {
       return signedIn()
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin'
+        && isEnabled();
     }
 
     function isRestaurantOwner(rid) {
@@ -259,20 +260,57 @@ service cloud.firestore {
         allow update: if isOwner(uid) && isEnabled()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
 
-        // Reviews, replies and moderation decisions are generated from the
-        // client, so any signed-in user may post into someone else's box. That
-        // still permits targeted spam, so move this to a callable function.
+        // A notification is written by the OTHER side of a real relationship, and
+        // the link has to match that relationship. Without this, any signed-in
+        // user could post into any box — including a push with their wording.
+
+        // A booking notification must name a reservation both sides share. Kept as
+        // its own function only because the expression below is already long.
+        function reservationBacks(toUid) {
+          return request.resource.data.kind == 'reservation'
+            && ('reservationId' in request.resource.data)
+            && request.resource.data.link == '/tabs/reservations'
+            && ((exists(/databases/$(database)/documents/restaurants/$(toUid)/reservations/$(request.resource.data.reservationId))
+                 && get(/databases/$(database)/documents/restaurants/$(toUid)/reservations/$(request.resource.data.reservationId)).data.customerUid == request.auth.uid)
+              || (exists(/databases/$(database)/documents/restaurants/$(request.auth.uid)/reservations/$(request.resource.data.reservationId))
+                 && get(/databases/$(database)/documents/restaurants/$(request.auth.uid)/reservations/$(request.resource.data.reservationId)).data.customerUid == toUid));
+        }
+
+        function backed() {
+          return (request.resource.data.kind == 'review'
+              && exists(/databases/$(database)/documents/restaurants/$(uid)/reviews/$(request.auth.uid))
+              && request.resource.data.link == '/tabs/place/' + uid)
+            || (request.resource.data.kind == 'reply'
+              && exists(/databases/$(database)/documents/restaurants/$(request.auth.uid)/reviews/$(uid))
+              && request.resource.data.link == '/tabs/place/' + request.auth.uid)
+            || (request.resource.data.kind == 'message'
+              && (exists(/databases/$(database)/documents/conversations/$(request.auth.uid + '_' + uid))
+                  || exists(/databases/$(database)/documents/conversations/$(uid + '_' + request.auth.uid)))
+              && (request.resource.data.link == '/tabs/messages/' + request.auth.uid + '_' + uid
+                  || request.resource.data.link == '/tabs/messages/' + uid + '_' + request.auth.uid))
+            || reservationBacks(uid)
+            || (request.resource.data.kind == 'promotion'
+              && exists(/databases/$(database)/documents/restaurants/$(request.auth.uid))
+              && exists(/databases/$(database)/documents/users/$(uid)/favorites/$(request.auth.uid)))
+            || (request.resource.data.kind in ['listing', 'system'] && isAdmin());
+        }
+
+        // Reviews, replies, bookings, messages and moderation decisions are
+        // generated from the client; `backed()` proves the sender is the other
+        // party to that action.
         allow create: if isEnabled()
-          && request.resource.data.keys().hasOnly(['to', 'kind', 'title', 'body', 'link', 'read', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['to', 'kind', 'title', 'body', 'link', 'read', 'createdAt', 'reservationId'])
           && request.resource.data.to == uid
           && request.resource.data['read'] == false
-          && request.resource.data.kind in ['review', 'reply', 'listing', 'promotion', 'reservation', 'system']
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.kind in ['review', 'reply', 'listing', 'promotion', 'reservation', 'system', 'message']
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 120
           && request.resource.data.body is string
           && request.resource.data.body.size() <= 400
           && request.resource.data.link is string
-          && request.resource.data.link.size() <= 200;
+          && request.resource.data.link.size() <= 200
+          && backed();
       }
 
       // ---- push device tokens
@@ -338,16 +376,10 @@ service cloud.firestore {
              'manuallyClosedUntil', 'reservationEnabled'
            ]);
 
-      // recountRating() is client-side, so the aggregate is writable by any
-      // signed-in user. Bounds keep a tampered client from posting absurd values.
-      allow update: if isEnabled()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'ratingCount'])
-        && request.resource.data.rating is number
-        && request.resource.data.rating >= 0
-        && request.resource.data.rating <= 5
-        && request.resource.data.ratingCount is int
-        && request.resource.data.ratingCount >= 0
-        && request.resource.data.ratingCount <= 100000;
+      // rating/ratingCount are recomputed by the push Worker (/recount-rating)
+      // with its service account; no client may write them, so no signed-in user
+      // can rewrite another listing's score. The header used to allow any client
+      // here, which let one tampered app set 5.0/100000 on every competitor.
 
       allow update: if isAdmin();
 
@@ -625,13 +657,22 @@ service cloud.firestore {
 
     match /reports/{id} {
       // Reporting happens from the restaurant page, which is behind auth.
+      // Exact payload: extra keys would let a reporter park arbitrary data in the
+      // admin queue (and, unbounded, flood it with distinct ids).
       allow create: if isEnabled()
+        && request.resource.data.keys().hasOnly(['restaurantId', 'restaurantName', 'reason', 'reporterId', 'status', 'createdAt'])
         && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.restaurantId is string
+        && request.resource.data.restaurantId.size() <= 128
         && request.resource.data.status == 'open'
         && request.resource.data.reason is string
         && request.resource.data.reason.size() <= 400
         && request.resource.data.restaurantName is string
-        && request.resource.data.restaurantName.size() <= 120;
+        && request.resource.data.restaurantName.size() <= 120
+        && request.resource.data.createdAt == request.time;
+      // No update for the reporter: only admins triage, so a reporter cannot
+      // resolve their own report.
+      allow read, update, delete: if isAdmin();
 
       // Only admins triage reports, so a reporter cannot resolve their own.
       allow read, update, delete: if isAdmin();
@@ -646,17 +687,28 @@ service cloud.firestore {
     // The id is {rid}_{authorUid}, so one owner reports one review once; filing
     // again overwrites their own report instead of flooding the queue.
     match /reviewReports/{id} {
-      // Only the reviewed restaurant's own owner can file against it.
+      // Only the reviewed restaurant's own owner can file against it, and the id is
+      // pinned to {restaurantId}_{authorId} so a reporter cannot mint unlimited
+      // queue entries with an arbitrary payload.
       allow create: if isEnabled()
+        && request.resource.data.keys().hasOnly([
+             'restaurantId', 'restaurantName', 'reviewId', 'authorId', 'authorName', 'reason', 'detail', 'status', 'createdAt'
+           ])
         && isRestaurantOwner(request.resource.data.restaurantId)
+        && id == request.resource.data.restaurantId + '_' + request.resource.data.authorId
         && request.resource.data.restaurantId != request.resource.data.authorId
         && request.resource.data.status == 'open'
         && request.resource.data.reason is string
         && request.resource.data.reason.size() <= 400
+        && request.resource.data.detail is string
+        && request.resource.data.detail.size() <= 1000
         && request.resource.data.reviewId is string
         && request.resource.data.reviewId.size() <= 128
         && request.resource.data.authorName is string
-        && request.resource.data.authorName.size() <= 80;
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.restaurantName is string
+        && request.resource.data.restaurantName.size() <= 120
+        && request.resource.data.createdAt == request.time;
 
       allow read, update, delete: if isAdmin();
     }
@@ -671,6 +723,94 @@ service cloud.firestore {
     match /config/{id} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // ----------------------------------------------------------- messaging
+
+    // One thread per customer+restaurant pair. Id is `${customerId}_${restaurantId}`.
+    // Create is judged on request.resource: on a create there is no stored doc yet,
+    // so resource.data is nil. Update allowlists the changed keys via diff(), because
+    // request.resource.data on an update is the whole merged doc, not the patch.
+    // Only the customer creates, and only against a real restaurant, so nobody can
+    // plant a thread into a stranger's inbox.
+    // customerName/customerPhoto are denormalised by the customer because users/{uid}
+    // is readable only by its owner. These rules are the CLIENT boundary: the
+    // restaurant side cannot resolve them from here, but the Worker's /identity
+    // route (workers/push) does, with its service account, on the owner's behalf,
+    // when the customer's own device has not.
+    match /conversations/{conversationId} {
+      function isParticipant() {
+        return signedIn() && request.auth.uid in resource.data.participants;
+      }
+      // The identity fields are written by the customer and read by the restaurant,
+      // so the photo must be one our own uploads produced: a bucket object or the
+      // Google account avatar. A bare https:// let a hostile thread park a tracking
+      // pixel that pings the owner's device every time the thread list renders.
+      function allowedPhoto(url) {
+        return url == ''
+          || url.matches('^https://uehhmoxxzdnyorgibwva\\.supabase\\.co/storage/v1/object/public/go2m-photos/.*')
+          || url.matches('^https://lh[0-9]\\.googleusercontent\\.com/.*');
+      }
+      allow read: if isParticipant() && isEnabled();
+      allow create: if isEnabled()
+        && request.resource.data.keys().hasOnly(['customerId', 'restaurantId', 'participants', 'lastMessage', 'lastMessageAt', 'updatedAt', 'customerName', 'customerPhoto'])
+        && request.auth.uid == request.resource.data.customerId
+        && request.resource.data.customerId is string
+        && request.resource.data.restaurantId is string
+        && conversationId == request.resource.data.customerId + '_' + request.resource.data.restaurantId
+        && request.resource.data.participants == [request.resource.data.customerId, request.resource.data.restaurantId]
+        && exists(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId))
+        // Both identity fields are optional so a build that predates them still opens
+        // a thread; each check holds whenever the key is present.
+        && (!('customerName' in request.resource.data) || (request.resource.data.customerName is string
+              && request.resource.data.customerName.size() <= 80))
+        && (!('customerPhoto' in request.resource.data) || (request.resource.data.customerPhoto is string
+              && request.resource.data.customerPhoto.size() <= 800
+              && allowedPhoto(request.resource.data.customerPhoto)))
+        && request.resource.data.lastMessage == null
+        && request.resource.data.lastMessageAt == null;
+      allow update: if isParticipant() && isEnabled()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'updatedAt']);
+      // The customer alone may refresh their own denormalised identity from a client;
+      // these rules are that client's boundary, so the owner stays barred from these
+      // two keys here. Backfill for older threads also comes from the Worker's
+      // /identity route, which resolves both fields with its service account, on the
+      // owner's behalf, when the customer's own device has not.
+      // Being the customer already implies membership (create pins
+      // participants == [customerId, restaurantId] and no rule can move either),
+      // so this rule does not repeat the participant test.
+      allow update: if isEnabled()
+        && request.auth.uid == resource.data.customerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerName', 'customerPhoto', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (!('customerName' in request.resource.data) || (request.resource.data.customerName is string
+              && request.resource.data.customerName.size() <= 80))
+        && (!('customerPhoto' in request.resource.data) || (request.resource.data.customerPhoto is string
+              && request.resource.data.customerPhoto.size() <= 800
+              && allowedPhoto(request.resource.data.customerPhoto)));
+      allow delete: if false;
+    }
+
+    match /conversations/{conversationId}/messages/{messageId} {
+      function isParticipant() {
+        return signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+      }
+      allow read: if isParticipant() && isEnabled();
+      allow create: if isParticipant() && isEnabled()
+        && request.resource.data.keys().hasOnly(['text', 'senderUid', 'senderRole', 'createdAt', 'read'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.senderRole in ['customer', 'restaurant']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data['read'] == false;
+      allow update: if isParticipant() && isEnabled()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data['read'] == true
+        && resource.data.senderUid != request.auth.uid;
+      allow delete: if false;
     }
 
     // Anything not matched above is closed.

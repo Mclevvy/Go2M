@@ -1,0 +1,129 @@
+.brand-bar {
+  --background: var(--ion-background-color);
+  border-bottom: 3px solid var(--ion-color-secondary);
+}
+
+.peer-avatar {
+  --avatar-size: 30px;
+  margin-inline-end: 10px;
+  // The toolbar is dark-on-light text; the tile keeps its own contrast colours.
+}
+
+.msg-avatar {
+  --avatar-size: 28px;
+  margin-inline-end: 8px;
+}
+
+.thread {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 8px 0;
+  background: transparent;
+}
+
+// Bubbles are plain divs inside an ion-item: ion-label would ellipsise the text
+// and its own light-on-light greys fight a coloured bubble.
+.row {
+  --background: transparent;
+  --min-height: 0;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --inner-padding-start: 0;
+  --inner-padding-end: 0;
+  --padding-top: 3px;
+  --padding-bottom: 3px;
+
+  // Bottom-aligned so the picture sits at the foot of its bubble (Messenger),
+  // not centred against the whole row. ion-item's inner wrappers inherit it.
+  align-items: flex-end;
+
+  .bubble {
+    max-width: 78%;
+    padding: 8px 12px;
+    border-radius: 16px;
+    background: var(--ion-color-medium);
+    color: var(--ion-color-medium-contrast);
+  }
+
+  // Auto margins are what put a bubble on its own side: the item's wrapper is a
+  // flex row, so the free space goes to the margin rather than to the bubble.
+  &.mine .bubble {
+    margin-left: auto;
+    background: var(--ion-color-primary);
+    color: var(--ion-color-primary-contrast);
+  }
+
+  .text {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .stamp {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+  }
+}
+
+.composer {
+  // The tab bar floats over the page bottom (see global .tab-bottom-spacer), so the
+  // composer holds the same gap open for it instead of sitting under it.
+  padding-bottom: var(--tab-bottom-space);
+  background: var(--ion-background-color);
+  // The separator belongs to the viewport, not the capped column below.
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
+}
+
+.composer-bar {
+  max-width: 720px;   // same column as .thread — this is the actual fix
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: transparent;  // was var(--ion-card-background, #fff); shadow moved up
+
+  ion-input {
+    --padding-start: 12px;
+    --padding-end: 12px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  ion-button {
+    flex: none;
+    min-height: 44px;
+    margin: 0;
+    font-weight: 700;
+  }
+}
+
+@media (min-width: 1024px) {
+  .thread { padding: 16px 0 20px; }
+
+  .row {
+    --padding-start: 16px;
+    --padding-end: 16px;
+
+    // 78% of 720px = 562px ≈ 85ch. 520px ≈ 65ch: the readable ceiling.
+    // 28px avatar + 8px gap now share the column, so the ceiling drops a little.
+    .bubble { max-width: min(76%, 500px); }
+  }
+
+  .composer-bar {
+    padding: 10px 16px;
+
+    ion-input { --padding-start: 14px; --padding-end: 14px; }
+    ion-button { min-width: 76px; }
+  }
+}
+
+.error {
+  text-align: center;
+  padding: 0 20px;
+  font-size: 14px;
+  color: var(--ion-color-danger);
+}

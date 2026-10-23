@@ -8,6 +8,7 @@ import {
   reservationDocId, reservationSlotEnd, ReservationStatus,
 } from '../models/place.model';
 import { AuthService } from './auth.service';
+import { MessageService } from './message.service';
 import { NotificationService } from './notification.service';
 import { RestaurantService, reviewAuthorName } from './restaurant.service';
 
@@ -98,6 +99,7 @@ export class ReservationService {
   private auth = inject(AuthService);
   private notifications = inject(NotificationService);
   private restaurants = inject(RestaurantService);
+  private messages = inject(MessageService);
 
   /**
    * Sends the request and its pointer in one batch, then notifies the owner.
@@ -138,7 +140,10 @@ export class ReservationService {
     }
 
     await this.notify(input.restaurantId, 'New reservation request',
-      `${res.customerName} requested a table for ${res.partySize}`, `/tabs/place/${input.restaurantId}`);
+      `${res.customerName} requested a table for ${res.partySize}`, '/tabs/reservations', id);
+    // Not awaited: a greeting is best-effort, so a Worker round trip can never
+    // delay the booking or read as a failed reservation.
+    void this.messages.ackReservation(input.restaurantId, id);
     return res;
   }
 
@@ -228,7 +233,7 @@ export class ReservationService {
    * A failed notification never fails the action.
    */
   private async notifyStatus(restaurantId: string, res: Reservation, to: ReservationStatus, actor: ReservationActor) {
-    const link = `/tabs/place/${restaurantId}`;
+    const link = '/tabs/reservations';
     const slot = new Date(res.slotStart).toLocaleString(undefined, {
       weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
     });
@@ -236,7 +241,7 @@ export class ReservationService {
     const name = place?.name ?? 'The restaurant';
     if (to === 'cancelled') {
       await this.notify(actor === 'owner' ? res.customerUid : restaurantId, 'Reservation cancelled',
-        `${res.customerName} cancelled the ${slot} booking.`, link);
+        `${res.customerName} cancelled the ${slot} booking.`, link, res.id);
       return;
     }
     const [title, body] = to === 'approved'
@@ -244,12 +249,12 @@ export class ReservationService {
       : to === 'declined'
         ? ['Reservation declined', `${name} could not take that table on ${slot}.`]
         : ['Thanks for visiting', `${name} marked the ${slot} table as visited.`];
-    await this.notify(res.customerUid, title, body, link);
+    await this.notify(res.customerUid, title, body, link, res.id);
   }
 
-  private async notify(recipientId: string, title: string, body: string, link = '') {
+  private async notify(recipientId: string, title: string, body: string, link = '', reservationId = '') {
     try {
-      await this.notifications.notify(recipientId, 'reservation', title, body, link);
+      await this.notifications.notify(recipientId, 'reservation', title, body, link, reservationId);
     } catch (e) {
       console.warn('[reservation] notification failed for', recipientId, (e as { code?: string })?.code ?? 'unknown');
     }

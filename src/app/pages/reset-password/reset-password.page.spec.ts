@@ -87,6 +87,15 @@ describe('ResetPasswordPage', () => {
     expect(component.error()).toContain('expired');
   });
 
+  it('rejects a link that is not a password reset (recoverEmail / verifyEmail)', async () => {
+    await build({ oobCode: 'other-code', mode: 'verifyEmail' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.stage()).toBe('choose');
+    expect(component.error()).toContain('not a password reset');
+    expect(auth.verifyResetCode).not.toHaveBeenCalled();
+  });
+
   it('blocks a weak new password', async () => {
     await build({ oobCode: 'good-code' });
     fixture.detectChanges();

@@ -5,7 +5,14 @@ import type { ReservationInput } from './reservation.service';
 
 // In-memory Firestore for listMine, in the account.service.spec.ts style: paths
 // are strings, reads filter by collection prefix, and failReads refuses them.
-const fs = vi.hoisted(() => ({ store: new Map<string, any>(), failReads: false }));
+// `reservation` is the doc getDoc answers with (null = does not exist) and
+// `batchFail` makes the next writeBatch.commit throw, for the duplicate path.
+const fs = vi.hoisted(() => ({
+  store: new Map<string, any>(),
+  failReads: false,
+  reservation: null as Record<string, any> | null,
+  batchFail: null as { code: string } | null,
+}));
 
 vi.mock('firebase/firestore', async importOriginal => {
   // Real SDK underneath so ../firebase keeps a real db in the shared registry
@@ -16,7 +23,7 @@ vi.mock('firebase/firestore', async importOriginal => {
     ...actual,
     collection: (_db: unknown, ...p: string[]) => p.join('/'),
   doc: (_db: unknown, ...p: string[]) => p.join('/'),
-  getDoc: async () => ({ exists: () => false }),
+  getDoc: async () => ({ exists: () => fs.reservation !== null, data: () => fs.reservation }),
   getDocs: async (path: string) => {
     if (fs.failReads) throw { code: 'permission-denied' };
     return {
@@ -27,7 +34,7 @@ vi.mock('firebase/firestore', async importOriginal => {
   },
   serverTimestamp: () => 1,
   updateDoc: async () => {},
-  writeBatch: () => ({ set: () => {}, update: () => {}, delete: () => {}, commit: async () => {} }),
+  writeBatch: () => ({ set: () => {}, update: () => {}, delete: () => {}, commit: async () => { if (fs.batchFail) throw fs.batchFail; } }),
   };
 });
 
@@ -227,5 +234,65 @@ describe('ReservationService.listMine', () => {
   it('returns [] when the read is refused, so a new request is never blocked', async () => {
     fs.failReads = true;
     expect(await (await newReservationService()).listMine('u1')).toEqual([]);
+  });
+});
+
+describe('ReservationService.create', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    fs.store.clear();
+    fs.failReads = false;
+    fs.reservation = null;
+    fs.batchFail = null;
+  });
+
+  async function newCreateService() {
+    const [
+      { ReservationService }, { AuthService }, { NotificationService }, { RestaurantService }, { MessageService },
+    ] = await Promise.all([
+      import('./reservation.service'),
+      import('./auth.service'),
+      import('./notification.service'),
+      import('./restaurant.service'),
+      import('./message.service'),
+    ]);
+    const messages = { ackReservation: vi.fn(async () => {}) };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: {} },
+        { provide: NotificationService, useValue: { notify: vi.fn(async () => {}) } },
+        { provide: RestaurantService, useValue: { getById: vi.fn(async () => ({ name: 'A' })) } },
+        { provide: MessageService, useValue: messages },
+      ],
+    });
+    return { svc: TestBed.inject(ReservationService), messages };
+  }
+
+  const input = (over: Partial<ReservationInput> = {}): ReservationInput => ({
+    restaurantId: 'r1', customerUid: 'u1', customerName: 'Ana', contact: '09171234567',
+    partySize: 2, slotStart: Date.now() + 3_600_000, ...over,
+  });
+
+  it('greets the restaurant once, with the stored id, right after a stored request', async () => {
+    const { svc, messages } = await newCreateService();
+    const req = input();
+
+    const res = await svc.create(req);
+
+    expect(messages.ackReservation).toHaveBeenCalledTimes(1);
+    expect(messages.ackReservation).toHaveBeenCalledWith('r1', reservationDocId('u1', req.slotStart));
+    expect(res.id).toBe(reservationDocId('u1', req.slotStart));
+  });
+
+  it('does not greet the duplicate path: that booking was already greeted', async () => {
+    const { svc, messages } = await newCreateService();
+    const req = input();
+    fs.batchFail = { code: 'permission-denied' };
+    fs.reservation = { ...reservationPayload(req, Date.now()), createdAt: 1 };
+
+    const res = await svc.create(req);
+
+    expect(res.slotStart).toBe(req.slotStart); // the rules refused the duplicate, the stored one is the outcome
+    expect(messages.ackReservation).not.toHaveBeenCalled();
   });
 });

@@ -76,6 +76,10 @@ testem.log
 /DESIGN.md
 /review-snapshot-*.json
 
+# Seed tooling output (credentials file holds real passwords)
+/scripts/seed-restaurants.credentials.json
+/scripts/dry-run.txt
+
 # System files
 .DS_Store
 Thumbs.db

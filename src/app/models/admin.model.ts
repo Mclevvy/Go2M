@@ -1,6 +1,6 @@
 export type RestaurantStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
-import { isOpenAt, normalizeOpeningHours } from './hours.util';
+import { isManualCloseActive, isOpenAt, normalizeOpeningHours } from './hours.util';
 
 export interface AdminUser {
   uid: string;
@@ -98,7 +98,7 @@ export function docToAdminUser(id: string, d: any): AdminUser {
   };
 }
 
-export function docToAdminRestaurant(id: string, d: any): AdminRestaurant {
+export function docToAdminRestaurant(id: string, d: any, now = new Date()): AdminRestaurant {
   const hours = normalizeOpeningHours(d.hours);
   return {
     id,
@@ -109,7 +109,7 @@ export function docToAdminRestaurant(id: string, d: any): AdminRestaurant {
     // Docs created before moderation shipped have no status field and were already live.
     status: (d.status ?? 'approved') as RestaurantStatus,
     verified: !!d.verified,
-    openNow: hours.length > 0 ? isOpenAt(hours) : !!d.openNow,
+    openNow: isManualCloseActive(d.manuallyClosedUntil, now) ? false : (hours.length > 0 ? isOpenAt(hours, now) : !!d.openNow),
     rating: Number(d.rating ?? 0),
     ratingCount: Number(d.ratingCount ?? 0),
     itemCount: Number(d.itemCount ?? 0),

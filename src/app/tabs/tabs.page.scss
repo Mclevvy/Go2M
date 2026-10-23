@@ -54,3 +54,10 @@ ion-tab-bar {
     }
   }
 }
+
+// Phone-only trim to match the reduced content spacing.
+@media (max-width: 767.98px) {
+  ion-tab-bar {
+    height: 58px;
+  }
+}

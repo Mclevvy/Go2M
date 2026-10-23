@@ -43,6 +43,10 @@ export class PinLockComponent implements OnDestroy {
         this.pin.set('');
       } else if (this.pins.lockoutRemainingMs() <= 0) {
         this.error.set(`That PIN is not correct. ${this.pins.remainingAttempts()} attempts left.`);
+      } else {
+        // This attempt triggered lockout: force the lockout message to show now
+        // instead of waiting up to 1 second for the ticker to update `now`.
+        this.now.set(Date.now());
       }
     } catch {
       this.error.set('Could not check the PIN on this device. Use your password instead.');

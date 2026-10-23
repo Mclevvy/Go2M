@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fs = vi.hoisted(() => ({
   store: new Map<string, any>(),
   clock: 0,
+  failWrites: false,
 }));
 
 vi.mock('firebase/firestore', async importOriginal => {
@@ -13,20 +14,31 @@ vi.mock('firebase/firestore', async importOriginal => {
   return {
     ...actual,
     doc: (_db: unknown, ...p: string[]) => p.join('/'),
-  serverTimestamp: () => ++fs.clock,
-  setDoc: async (path: string, data: any) => void fs.store.set(path, data),
-  deleteDoc: async (path: string) => void fs.store.delete(path),
+    serverTimestamp: () => ++fs.clock,
+    setDoc: async (path: string, data: any) => {
+      if (fs.failWrites) throw Object.assign(new Error('unavailable'), { code: 'unavailable' });
+      fs.store.set(path, data);
+    },
+    deleteDoc: async (path: string) => void fs.store.delete(path),
   };
 });
 
 const plugin = vi.hoisted(() => ({
   isNative: true,
   granted: true,
+  hms: false,
+  hmsToken: '',
   requestPermissions: vi.fn(),
   listeners: {} as Record<string, (arg: any) => void>,
 }));
 
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => plugin.isNative } }));
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => plugin.isNative },
+  registerPlugin: () => ({
+    isAvailable: async () => ({ value: plugin.hms }),
+    getToken: async () => ({ token: plugin.hmsToken }),
+  }),
+}));
 vi.mock('@capacitor/push-notifications', () => ({
   PushNotifications: {
     requestPermissions: plugin.requestPermissions,
@@ -60,14 +72,18 @@ describe('PushService', () => {
     vi.resetModules();
     fs.store.clear();
     fs.clock = 0;
+    fs.failWrites = false;
     plugin.isNative = true;
     plugin.granted = true;
+    plugin.hms = false;
+    plugin.hmsToken = '';
     plugin.listeners = {};
     plugin.requestPermissions.mockReset();
     plugin.requestPermissions.mockImplementation(async () => ({ receive: plugin.granted ? 'granted' : 'denied' }));
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -139,6 +155,39 @@ describe('PushService', () => {
     // Logout wipes the token this device now holds.
     await push.logout('u1');
     expect(fs.store.has('users/u1/devices/fcm-token-2')).toBe(false);
+  });
+
+  it('falls back to HMS when FCM never delivers, without a second permission ask', async () => {
+    plugin.hms = true;
+    plugin.hmsToken = 'hms-token-1';
+    const push = await newService();
+    vi.useFakeTimers();
+
+    const done = push.register('u1');
+    await vi.advanceTimersByTimeAsync(15_000);
+    await done;
+
+    expect(fs.store.has('users/u1/devices/hms-token-1')).toBe(true);
+    expect((fs.store.get('users/u1/devices/hms-token-1') as any).platform).toBe('huawei');
+    expect(push.registered()).toBe(true);
+    expect(push.registerError()).toBeNull();
+    expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it('reregister retries a failed Firestore write at once and clears the error signal', async () => {
+    fs.failWrites = true;
+    const push = await registerWithToken('u1');
+
+    expect(push.registered()).toBe(false);
+    expect(push.registerError()).toBe('write-failed');
+    expect(fs.store.size).toBe(0);
+
+    fs.failWrites = false;
+    await push.reregister('u1');
+
+    expect(push.registered()).toBe(true);
+    expect(push.registerError()).toBeNull();
+    expect(fs.store.has(`users/u1/devices/${TOKEN}`)).toBe(true);
   });
 
   it('writes nothing and never prompts on the web, where there is no FCM', async () => {

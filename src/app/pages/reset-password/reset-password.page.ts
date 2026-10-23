@@ -54,8 +54,18 @@ export class ResetPasswordPage {
 
   /** Firebase redirects here with ?mode=resetPassword&oobCode=... after the email is clicked. */
   private async openFromLink() {
-    const code = this.route.snapshot.queryParamMap.get('oobCode');
+    const params = this.route.snapshot.queryParamMap;
+    const code = params.get('oobCode');
     if (!code) {
+      this.checking.set(false);
+      return;
+    }
+    // recoverEmail / verifyEmail links carry an oobCode too, but it is not a
+    // password reset code: say so instead of calling Firebase and showing a
+    // generic "expired" message.
+    const mode = params.get('mode');
+    if (mode && mode !== 'resetPassword') {
+      this.error.set('This link is not a password reset link.');
       this.checking.set(false);
       return;
     }

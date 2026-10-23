@@ -76,6 +76,38 @@
         }
       </ion-list>
     }
+  } @else if (view() === 'reservations' && ownerMode()) {
+    @if (ownerReservations().length === 0) {
+      <app-empty message="No reservations yet." detail="Table requests from customers will appear here." />
+    } @else {
+      <ion-list class="reservations">
+        @for (r of ownerReservations(); track r.id) {
+          <ion-item class="reservation-row">
+            <ion-label>
+              <h2>{{ r.customerName }}</h2>
+              <p>{{ slotLabel(r) }}</p>
+              @if (r.status === 'pending') { <p>{{ statusLabel(r.status) }}</p> }
+            </ion-label>
+            @if (r.status === 'pending') {
+              <div slot="end" class="booking-actions">
+                <ion-button size="small" fill="solid" color="success"
+                            [disabled]="bookingBusy() === r.id"
+                            (click)="approveBooking(r)"
+                            aria-label="Approve reservation for {{ r.customerName }}">Approve</ion-button>
+                <ion-button size="small" fill="outline" color="medium"
+                            [disabled]="bookingBusy() === r.id"
+                            (click)="declineBooking(r)"
+                            aria-label="Decline reservation for {{ r.customerName }}">Decline</ion-button>
+              </div>
+            } @else {
+              <ion-chip slot="end" color="medium">{{ statusLabel(r.status) }}</ion-chip>
+            }
+          </ion-item>
+        }
+      </ion-list>
+    }
+    @if (bookingErr()) { <p class="error">{{ bookingErr() }}</p> }
+    @if (bookingMsg()) { <p class="ok">{{ bookingMsg() }}</p> }
   } @else if (view() === 'reservations') {
     @if (reservations().length === 0) {
       <app-empty message="No reservations yet." detail="Open a restaurant and tap Reserve to request a table." />

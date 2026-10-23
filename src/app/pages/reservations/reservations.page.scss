@@ -1,0 +1,33 @@
+.brand-bar {
+  --background: var(--ion-background-color);
+  border-bottom: 3px solid var(--ion-color-secondary);
+}
+
+ion-list {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+// The small row buttons still meet the 44px touch minimum.
+.reservations .reservation-row ion-button {
+  min-height: 44px;
+}
+
+// The owner's Approve/Decline pair sits side by side in the row's end slot.
+.booking-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.status {
+  color: var(--ion-color-medium);
+}
+
+.error, .ok {
+  text-align: center;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+.error { color: var(--ion-color-danger); }
+.ok { color: var(--ion-color-success); }

@@ -39,7 +39,7 @@
       </p>
     }
 
-    <div class="panel">
+    <div class="panel" id="section-details">
       <h2>Restaurant details</h2>
 
       <ion-input label="Restaurant name" labelPlacement="floating" fill="none"
@@ -126,7 +126,7 @@
         </div>
       }
 
-      <p class="label">Opening hours</p>
+      <p class="label" id="section-hours">Opening hours</p>
       @if (form().hours.length > 0) {
         <ion-list lines="none" class="hours">
           @for (h of form().hours; track h; let i = $index) {
@@ -174,22 +174,46 @@
         Add hours
       </ion-button>
       <p class="hours-preview">{{ hoursPreview() }}</p>
-      @if (hoursOpenNow() === true) {
-        <p class="ok status-line"><span class="dot" aria-hidden="true"></span> Open now according to this schedule.</p>
-      } @else if (hoursOpenNow() === false) {
-        <p class="error status-line"><span class="dot" aria-hidden="true"></span> Closed now according to this schedule.</p>
-      }
+      <div class="shop-status">
+        @if (manualClosed()) {
+          <p class="shop-pill" role="status" aria-atomic="true">
+            <span class="dot" aria-hidden="true"></span>
+            <strong>Shop is closed</strong>
+          </p>
+          @if (reopensLabel()) {
+            <p class="hint shop-reopens">Reopens {{ reopensLabel() }}</p>
+          }
+          <ion-button fill="outline" size="small" [disabled]="shopBusy()" (click)="reopenShop()">
+            {{ shopBusy() ? 'Reopening…' : 'Reopen now' }}
+          </ion-button>
+        } @else {
+          @if (hoursOpenNow() === true) {
+            <p class="ok status-line"><span class="dot" aria-hidden="true"></span> Open now according to this schedule.</p>
+            <ion-button fill="outline" size="small" [disabled]="shopBusy()" (click)="closeShop()">
+              {{ shopBusy() ? 'Closing…' : 'Close shop for today' }}
+            </ion-button>
+          } @else if (hoursOpenNow() === false) {
+            <p class="error status-line"><span class="dot" aria-hidden="true"></span> Closed now according to this schedule.</p>
+            @if (closeTarget()) {
+              <p class="hint">Next opening {{ nextOpenLabel() }} · skipping keeps the shop closed until the one after.</p>
+              <ion-button fill="outline" size="small" [disabled]="shopBusy()" (click)="closeShop()">
+                {{ shopBusy() ? 'Closing…' : 'Skip next opening' }}
+              </ion-button>
+            }
+          }
+        }
+      </div>
 
       @if (err()) { <p class="error">{{ err() }}</p> }
-      @if (msg()) { <app-success [message]="msg()" /> }
 
       <ion-button expand="block" color="primary" [disabled]="saving()" (click)="save()">
         {{ hasRestaurant() ? 'Save changes' : 'Publish my restaurant' }}
       </ion-button>
+      @if (msg()) { <p class="ok save-msg">{{ msg() }}</p> }
     </div>
 
     @if (hasRestaurant()) {
-      <div class="panel">
+      <div class="panel" id="section-menu">
         <h2>Menu</h2>
 
         <ion-list lines="full">
@@ -329,7 +353,7 @@
         </ion-list>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="section-promotions">
         <h2>Promotions</h2>
         <p class="label">Shown as a badge on Discover and your restaurant page.</p>
 
@@ -437,7 +461,7 @@
         @if (reservationMsg()) { <p class="ok">{{ reservationMsg() }}</p> }
       </div>
 
-      <div class="panel">
+      <div class="panel" id="section-reviews">
         <h2>Reviews</h2>
         <p class="muted">You can reply and report. You cannot edit or remove a customer's review.</p>
 

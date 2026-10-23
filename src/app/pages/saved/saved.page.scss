@@ -79,3 +79,9 @@ ion-list {
 .reservations .reservation-row ion-button {
   min-height: 44px;
 }
+
+// The owner's Approve/Decline pair sits side by side in the row's end slot.
+.booking-actions {
+  display: flex;
+  gap: 8px;
+}

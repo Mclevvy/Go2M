@@ -10,6 +10,14 @@ import { PushService } from './push.service';
 import { environment } from '../../environments/environment';
 
 const LIMIT = 40;
+/**
+ * How far back messageSenderNames() reads. A box with more entries than this
+ * loses its oldest ones; those threads' names come from the denormalised
+ * conversation field instead.
+ */
+const NAME_LIMIT = 50;
+/** Must match the title notifyOther() writes in message.service.ts. */
+const MESSAGE_TITLE = 'New message from ';
 
 /**
  * In-app notifications stored at users/{uid}/notifications.
@@ -28,12 +36,21 @@ export class NotificationService {
 
   readonly unreadCount = computed(() => this.items().filter(n => !n.read).length);
 
+  /** Last uid whose inbox this service holds. */
+  private sessionUid: string | null = null;
+
   private get uid(): string | null {
     return this.auth.user()?.uid ?? null;
   }
 
   async load() {
     const uid = this.uid;
+    // Account switch/sign-out: never keep the previous inbox in memory. Done
+    // synchronously at the top of the first load, before the first await.
+    if (uid !== this.sessionUid) {
+      this.sessionUid = uid;
+      this.items.set([]);
+    }
     if (!uid) {
       this.items.set([]);
       return;
@@ -51,8 +68,36 @@ export class NotificationService {
     this.loading.set(false);
   }
 
+  /**
+   * link -> sender name for every message notification in the caller's own box.
+   * A fallback for threads created before the customer identity was denormalised
+   * onto the conversation: only the customer's own device may write that field, so
+   * until it does, the name the owner was already shown in this box is the best
+   * answer available. '' entries never appear; a missing link means "not known".
+   */
+  async messageSenderNames(): Promise<Record<string, string>> {
+    const uid = this.uid;
+    if (!uid) return {};
+    const names: Record<string, string> = {};
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'users', uid, 'notifications'), orderBy('createdAt', 'desc'), limit(NAME_LIMIT)),
+      );
+      for (const d of snap.docs) {
+        const n = docToNotification(d.id, d.data());
+        if (n.kind !== 'message' || !n.link || !n.title.startsWith(MESSAGE_TITLE)) continue;
+        // Newest-first: the first entry seen for a link is the newest, so never overwrite.
+        if (!(n.link in names)) names[n.link] = n.title.slice(MESSAGE_TITLE.length);
+      }
+    } catch (e: any) {
+      console.warn('[notifications] sender names lookup failed', e?.code);
+      return {};
+    }
+    return names;
+  }
+
   /** Fire-and-forget: never let a failed notification break the action that caused it. */
-  async notify(recipientId: string, kind: NotificationKind, title: string, body: string, link = '') {
+  async notify(recipientId: string, kind: NotificationKind, title: string, body: string, link = '', reservationId = '') {
     if (!recipientId || recipientId === this.uid) return;
     try {
       await setDoc(doc(collection(db, 'users', recipientId, 'notifications')), {
@@ -61,6 +106,9 @@ export class NotificationService {
         title,
         body,
         link,
+        // Required by the rules for kind 'reservation': it proves the two sides
+        // share that booking, so nobody can post into a stranger's box.
+        ...(reservationId ? { reservationId } : {}),
         read: false,
         createdAt: serverTimestamp(),
       });

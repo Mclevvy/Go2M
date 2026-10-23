@@ -15,8 +15,8 @@
     margin-right: 2px;
   }
 
-  &.pending { background: rgba(255, 199, 44, 0.2); color: #7a5c00; }
-  &.approved { background: rgba(35, 155, 86, 0.12); color: #1b7a43; }
+  &.pending { background: rgba(255, 199, 44, 0.2); color: var(--go2m-ink-warning); }
+  &.approved { background: rgba(35, 155, 86, 0.12); color: var(--go2m-ink-success); }
   &.rejected,
   &.suspended { background: rgba(218, 41, 28, 0.1); color: var(--ion-color-danger); }
 }
@@ -25,6 +25,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
 
   .dot {
     width: 10px;
@@ -64,6 +65,9 @@
   ion-button { margin-top: 14px; --border-radius: 12px; font-weight: 700; }
 }
 
+/* Compact save confirmation: one line, no Lottie — an 84px anim here read as a gap. */
+.save-msg { margin: 8px 0 0; font-size: 13px; font-weight: 700; }
+
 .label { margin: 16px 0 6px; font-weight: 600; font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .coords { display: block; margin-top: 8px; }
@@ -83,6 +87,39 @@
 .logo-preview { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; }
 .hours { margin: 0 0 8px; padding: 0; }
 .hours-preview { white-space: pre-line; margin: 10px 0 0; font-size: 13px; }
+
+/* Manual shop-close status row: calm red-tinted pill, same tint as .moderation. */
+.shop-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+
+  .shop-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(218, 41, 28, 0.1);
+    color: var(--ion-color-primary);
+    font-size: 13px;
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--ion-color-primary);
+      flex-shrink: 0;
+    }
+  }
+
+  .shop-reopens { margin: 0; }
+
+  ion-button { margin-top: 0; min-height: 44px; }
+}
 .dish-photo {
   width: 60px;
   height: 60px;
@@ -256,9 +293,19 @@
 
 .checks { margin: 0; padding: 0; list-style: none; }
 .checks li { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; color: var(--ion-color-medium); }
-.checks li.done { color: #1b7a43; }
+.checks li.done { color: var(--go2m-ink-success); }
 
 .hint { margin-top: 10px; font-size: 12px; color: var(--ion-color-medium); }
+
+/* Deep-link target flash from Discover quick actions (?section=...). */
+.flash { animation: dash-flash 1.6s ease-out; border-radius: 16px; }
+@keyframes dash-flash {
+  0% { background: #FFF8EC; outline: 2px solid #FFC300; }
+  100% { background: transparent; outline: 2px solid transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash { animation: none; outline: 2px solid #FFC300; }
+}
 
 .review {
   padding: 12px 0;
@@ -435,3 +482,26 @@
 // The shared .star-filters rule renders ~28px chips; the bookings panel lifts
 // its own chips to the 44px touch floor without touching the reviews panel.
 #section-bookings .star-filters .chip { min-height: 44px; }
+
+/* ---------- Laptop / wide ---------- */
+// The 760px single column leaves a landscape tablet sparse: widen the cap so
+// the auto-fit grids inside (kpis, media-row, owner-averages) densify, keep the
+// moderation banner aligned to the new cap, and let the profile-strength
+// checklist use the freed width as two columns. Side-by-side panels would need
+// an HTML wrapper around the stacked .panel siblings, so interiors densify
+// instead (SCSS-only change). Phone (<=768px) is untouched.
+@media (min-width: 1024px) {
+  .panel {
+    max-width: 960px;
+  }
+
+  .moderation {
+    max-width: 932px;
+  }
+
+  .checks {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0 16px;
+  }
+}

@@ -1,0 +1,4 @@
+/build/*
+!/build/.npmkeep
+# Service-account keys must never be committed
+*-firebase-adminsdk-*.json

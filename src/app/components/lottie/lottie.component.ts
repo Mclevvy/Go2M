@@ -47,13 +47,15 @@ export class LottieComponent implements AfterViewInit, OnDestroy {
     try {
       const { default: lottie } = await import('lottie-web');
       if (!this.host.nativeElement.isConnected) return;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       this.anim = lottie.loadAnimation({
         container: this.host.nativeElement.querySelector('.lottie-box') as HTMLElement,
         renderer: 'svg',
         loop: this.loop(),
-        autoplay: true,
+        autoplay: !reduce,
         path: this.src(),
       });
+      if (reduce) this.anim.goToAndStop(0, true);
       this.anim.addEventListener('data_failed', () => this.failed.set(true));
     } catch {
       this.failed.set(true);

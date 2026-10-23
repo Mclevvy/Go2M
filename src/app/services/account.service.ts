@@ -101,6 +101,13 @@ export class AccountService {
     const uid = user.uid;
     const role = this.authService.role();
 
+    // A customer's reviews/reservations live inside OTHER users' documents, are
+    // world-readable, and are indexed by myReviews/myReservations — which
+    // clearUserData() deletes below. Withdraw them for every role: an owner can
+    // review other restaurants too. Runs first, while the pointers still exist.
+    await this.withdrawCustomerReviews(uid);
+    await this.withdrawCustomerReservations(uid);
+
     if (role === 'restaurant') {
       // A review carries a private revisions/{editCount} subcollection. Firestore has
       // no cascade, so those must go before their parent review or they survive the
@@ -143,16 +150,7 @@ export class AccountService {
         console.warn(`[account] could not delete restaurants/${uid} document`, e);
       }
     } else {
-      // A customer's reviews live under each restaurant, not under their own uid, and
-      // `reviews` is world-readable, so anything left behind outlives the account with
-      // the text, the photo URLs and the edit archive still public. myReviews is the
-      // index of them and clearUserData() below deletes it, hence this runs first.
-      await this.withdrawCustomerReviews(uid);
-      // Same for reservations: the contact details and the note live on the
-      // restaurant's copy, so leaving that behind would outlive the person who gave
-      // them. myReservations is the index of them and clearUserData() below deletes
-      // it, hence this runs first.
-      await this.withdrawCustomerReservations(uid);
+      // Nothing extra: the customer-side withdrawal above already ran for this role.
     }
 
     // Every role stores a photo under restaurants/{uid}/profile (customers use it for

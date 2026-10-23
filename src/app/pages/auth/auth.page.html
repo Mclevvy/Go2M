@@ -1,7 +1,9 @@
 <ion-content class="auth">
+  <div class="orb orb-a" aria-hidden="true"></div>
+  <div class="orb orb-b" aria-hidden="true"></div>
   <div class="wrap">
     <img src="assets/logo-full.png" alt="Go2M Culinary Location" class="logo anim-pop-in" width="1254" height="1254" decoding="async" />
-    <p class="tagline">Find what you crave, nearby.</p>
+    <p class="tagline anim-fade-in">Find what you crave, nearby.</p>
 
     @if (auth.needsProfile()) {
       <div class="card anim-fade-up">
@@ -21,12 +23,12 @@
           </ion-segment-button>
         </ion-segment>
 
-        <ion-input label="Full name" name="fullName" labelPlacement="floating" fill="none"
+        <ion-input label="Full name" name="fullName" labelPlacement="floating" fill="solid"
                    autocomplete="name" [ngModel]="name()" (ngModelChange)="name.set($event)"></ion-input>
 
         @if (error()) { <p class="error">{{ error() }}</p> }
 
-        <ion-button expand="block" color="primary" [disabled]="busy()" (click)="repairProfile()">
+        <ion-button class="submit-btn" expand="block" color="primary" [disabled]="busy()" (click)="repairProfile()">
           @if (busy()) { <ion-spinner name="dots"></ion-spinner> }
           @else { Create my profile }
         </ion-button>
@@ -39,24 +41,26 @@
         </ion-segment>
 
         @if (mode() === 'register') {
-          <p class="label">I am a…</p>
-          <ion-segment [value]="role()" (ionChange)="setRole($any($event).detail.value)">
-            <ion-segment-button value="customer">
-              <ion-label><ion-icon name="restaurant-outline"></ion-icon> Customer</ion-label>
-            </ion-segment-button>
-            <ion-segment-button value="restaurant">
-              <ion-label><ion-icon name="storefront-outline"></ion-icon> Restaurant</ion-label>
-            </ion-segment-button>
-          </ion-segment>
+          <div class="mode-block anim-fade-up">
+            <p class="label">I am a…</p>
+            <ion-segment [value]="role()" (ionChange)="setRole($any($event).detail.value)">
+              <ion-segment-button value="customer">
+                <ion-label><ion-icon name="restaurant-outline"></ion-icon> Customer</ion-label>
+              </ion-segment-button>
+              <ion-segment-button value="restaurant">
+                <ion-label><ion-icon name="storefront-outline"></ion-icon> Restaurant</ion-label>
+              </ion-segment-button>
+            </ion-segment>
 
-          <ion-input label="Full name" name="fullName" labelPlacement="floating" fill="none"
-                     autocomplete="name" [ngModel]="name()" (ngModelChange)="name.set($event)"></ion-input>
+            <ion-input label="Full name" name="fullName" labelPlacement="floating" fill="solid"
+                       autocomplete="name" [ngModel]="name()" (ngModelChange)="name.set($event)"></ion-input>
+          </div>
         }
 
-        <ion-input type="email" label="Email" name="email" labelPlacement="floating" fill="none"
+        <ion-input type="email" label="Email" name="email" labelPlacement="floating" fill="solid"
                    autocomplete="email" autocapitalize="off" spellcheck="false"
                    [ngModel]="email()" (ngModelChange)="email.set($event)"></ion-input>
-        <ion-input type="password" label="Password" name="password" labelPlacement="floating" fill="none"
+        <ion-input type="password" label="Password" name="password" labelPlacement="floating" fill="solid"
                    [autocomplete]="passwordAutocomplete()" [ngModel]="password()" (ngModelChange)="password.set($event)"
                    (keyup.enter)="submit()">
           <ion-input-password-toggle slot="end"></ion-input-password-toggle>
@@ -64,7 +68,7 @@
 
         @if (error()) { <p class="error">{{ error() }}</p> }
 
-        <ion-button expand="block" color="primary" [disabled]="busy()" (click)="submit()">
+        <ion-button class="submit-btn" expand="block" color="primary" [disabled]="busy()" (click)="submit()">
           @if (busy()) { <ion-spinner name="dots"></ion-spinner> }
           @else { {{ mode() === 'login' ? 'Log in' : 'Create account' }} }
         </ion-button>

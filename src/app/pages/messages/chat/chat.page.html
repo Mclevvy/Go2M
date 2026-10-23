@@ -1,0 +1,58 @@
+<ion-header class="brand-bar">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/tabs/messages"></ion-back-button>
+      <div class="avatar-tile peer-avatar" aria-hidden="true">
+        @if (peerPhoto()) {
+          <img [src]="peerPhoto()" alt="" referrerpolicy="no-referrer" />
+        } @else {
+          <span>{{ initialOf(peerName()) }}</span>
+        }
+      </div>
+    </ion-buttons>
+    <ion-title>{{ peerName() || 'Messages' }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (loading() && messages().length === 0) {
+    <app-loader message="Loading messages…" />
+  } @else if (messages().length === 0) {
+    <app-empty message="No messages yet." detail="Say hello — your first message starts the thread." />
+  } @else {
+    <ion-list class="thread" lines="none" role="log" aria-live="polite">
+      @for (m of messages(); track m.id) {
+        <ion-item class="row" [class.mine]="mine(m)">
+          @if (!mine(m)) {
+            <div class="avatar-tile msg-avatar" aria-hidden="true">
+              @if (peerPhoto()) {
+                <img [src]="peerPhoto()" alt="" loading="lazy" referrerpolicy="no-referrer" />
+              } @else {
+                <span>{{ initialOf(peerName()) }}</span>
+              }
+            </div>
+          }
+          <div class="bubble">
+            <p class="text">{{ m.text }}</p>
+            <span class="stamp">{{ ago(m.createdAt) }}</span>
+          </div>
+        </ion-item>
+      }
+    </ion-list>
+  }
+
+  @if (err()) {
+    <p class="error" role="alert">{{ err() }}</p>
+  }
+</ion-content>
+
+<ion-footer class="composer ion-no-border">
+  <div class="composer-bar">
+    <ion-input label="Message" labelPlacement="floating" fill="outline" maxlength="1000"
+               [ngModel]="newMessage()" (ngModelChange)="newMessage.set($event)"
+               (keydown.enter)="send()"></ion-input>
+    <ion-button type="button" fill="solid" [disabled]="!newMessage().trim()" (click)="send()">
+      Send
+    </ion-button>
+  </div>
+</ion-footer>

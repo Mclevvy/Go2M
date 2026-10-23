@@ -1,6 +1,6 @@
 import { Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import * as L from 'leaflet';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonButton, IonIcon, IonInput,
@@ -9,9 +9,9 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  addOutline, banOutline, beerOutline, cafeOutline, checkmarkCircleOutline, eggOutline, ellipseOutline,
-  fastFoodOutline, fishOutline, flameOutline, iceCreamOutline, imageOutline, leafOutline, locate,
-  locationOutline, logOutOutline, mapOutline, nutritionOutline, pizzaOutline, restaurantOutline, star,
+  addOutline, banOutline, cafeOutline, checkmarkCircleOutline, ellipseOutline,
+  fastFoodOutline, fishOutline, iceCreamOutline, imageOutline, leafOutline, locate,
+  locationOutline, logOutOutline, mapOutline, pizzaOutline, restaurantOutline, star,
   starOutline, ticketOutline, timeOutline, trashOutline,
 } from 'ionicons/icons';
 import {
@@ -19,13 +19,17 @@ import {
   ReservationStatus, REVIEW_REPORT_REASONS, reservationSlotLabel, reservationStatusLabel,
   Review, reviewAverages, splitList,
 } from '../../models/place.model';
+import { FOOD_ICONS } from '../../icons/food.icons';
 import { timeAgo } from '../../models/notification.model';
 import {
-  OpeningPeriod, WEEKDAYS, describeOpeningHours, isOpenAt, normalizeOpeningHours,
+  OpeningPeriod, WEEKDAYS, asDate, describeOpeningHours, isManualCloseActive, isOpenAt,
+  nextFreshOpeningAt, nextOpeningAt, normalizeOpeningHours, periodEndAt,
   validateOpeningPeriod,
 } from '../../models/hours.util';
+import { deleteField, doc, Timestamp, updateDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
 import { AuthService } from '../../services/auth.service';
-import { LocationService } from '../../services/location.service';
+import { DEFAULT_CENTER, LocationService } from '../../services/location.service';
 import { RestaurantService } from '../../services/restaurant.service';
 import { ReservationService } from '../../services/reservation.service';
 import { ReviewReportService } from '../../services/review-report.service';
@@ -33,7 +37,6 @@ import { AnalyticsService, Completeness, DayViews, OwnerStats } from '../../serv
 import { PhotoService, describePhotoUploadError, validateMenuPhoto } from '../../services/photo.service';
 import { LoaderComponent } from '../../components/loader/loader.component';
 import { EmptyComponent } from '../../components/empty/empty.component';
-import { SuccessComponent } from '../../components/success/success.component';
 
 interface RestaurantForm {
   name: string;
@@ -80,6 +83,21 @@ const emptyPeriod = (): OpeningPeriod => ({
   closesAt: '17:00',
 });
 
+/** Midnight of the next local day — the scan base for "close for today". */
+function startOfTomorrow(now = new Date()): Date {
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+/** "Tue 10:00 AM" — locale-aware date-time label. */
+function formatDayTime(at: Date): string {
+  const day = at.toLocaleDateString(undefined, { weekday: 'short' });
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return `${day} ${time}`;
+}
+
 /** Which rows a bookings-panel chip shows. Past slots leave Upcoming. */
 function matchesBookingFilter(
   r: Reservation, filter: 'all' | 'pending' | 'upcoming', now: number,
@@ -99,7 +117,7 @@ function matchesBookingFilter(
     FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonButton, IonIcon,
     IonInput, IonTextarea, IonSegment, IonSegmentButton, IonLabel, IonChip, IonToggle,
     IonList, IonItem, IonNote, IonSelect, IonSelectOption, IonDatetime,
-    LoaderComponent, EmptyComponent, SuccessComponent,
+    LoaderComponent, EmptyComponent,
   ],
 })
 export class DashboardPage {
@@ -122,6 +140,36 @@ export class DashboardPage {
   readonly hoursOpenNow = computed(() =>
     this.form().hours.length > 0 ? isOpenAt(this.form().hours) : null,
   );
+  /** Raw `manuallyClosedUntil` value from the restaurant doc (Timestamp | Date | ms). */
+  readonly manualCloseRaw = signal<unknown>(null);
+  readonly manualClosed = computed(() => isManualCloseActive(this.manualCloseRaw()));
+  /** Set while a manual close/reopen write is in flight. */
+  readonly shopBusy = signal(false);
+  /** Reopen target, only meaningful while the manual close is active. */
+  readonly reopensAt = computed<Date | null>(() =>
+    this.manualClosed() ? asDate(this.manualCloseRaw()) : null,
+  );
+  /** Next scheduled opening from now; null when no hours are configured. */
+  readonly nextOpen = computed<Date | null>(() => nextOpeningAt(this.form().hours, new Date()));
+  /** Manual-close target: skip the rest of today if open, else cancel the next opening. */
+  readonly closeTarget = computed<Date | null>(() => {
+    const hours = this.form().hours;
+    if (this.hoursOpenNow()) {
+      // "For today" = first FRESH opening on a later calendar day: skips a
+      // continuing overnight run and any same-day later shifts.
+      return nextFreshOpeningAt(hours, startOfTomorrow());
+    }
+    // Cancel the upcoming opening: reopen at the one after that period ends.
+    const next = this.nextOpen();
+    if (!next) return null;
+    const end = periodEndAt(hours, next);
+    return end ? nextOpeningAt(hours, end) : null;
+  });
+  /** Label for the upcoming opening, e.g. "Sun 9:00 AM" — empty when none. */
+  readonly nextOpenLabel = computed(() => {
+    const next = this.nextOpen();
+    return next ? formatDayTime(next) : '';
+  });
 
   readonly menu = signal<MenuItem[]>([]);
   readonly moderation = signal<{ status: string; verified: boolean } | null>(null);
@@ -225,12 +273,15 @@ export class DashboardPage {
   private photos = inject(PhotoService);
   private loc = inject(LocationService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  /** Pending ?section= scroll/flash timers, cleared when leaving the page. */
+  private sectionTimers: ReturnType<typeof setTimeout>[] = [];
 
   constructor() {
-    addIcons({
-      addOutline, banOutline, beerOutline, cafeOutline, checkmarkCircleOutline, eggOutline, ellipseOutline,
-      fastFoodOutline, fishOutline, flameOutline, iceCreamOutline, imageOutline, leafOutline, locate,
-      locationOutline, logOutOutline, mapOutline, nutritionOutline, pizzaOutline, restaurantOutline, star,
+    addIcons({ ...FOOD_ICONS,
+      addOutline, banOutline, cafeOutline, checkmarkCircleOutline, ellipseOutline,
+      fastFoodOutline, fishOutline, iceCreamOutline, imageOutline, leafOutline, locate,
+      locationOutline, logOutOutline, mapOutline, pizzaOutline, restaurantOutline, star,
       starOutline, ticketOutline, timeOutline, trashOutline,
     });
   }
@@ -264,6 +315,9 @@ export class DashboardPage {
       const p = await this.restaurants.getById(this.uid);
       if (p) {
         this.hasRestaurant.set(true);
+        this.manualCloseRaw.set(
+          (p as { manuallyClosedUntil?: unknown }).manuallyClosedUntil ?? null,
+        );
         this.reservationEnabled.set(p.reservationEnabled === true);
         this.form.set({
           name: p.name, address: p.address, contact: p.contact ?? '',
@@ -292,6 +346,25 @@ export class DashboardPage {
       this.err.set('Could not load your restaurant. Check your connection.');
     }
     this.loading.set(false);
+    this.scrollToSection();
+  }
+
+  ionViewWillLeave() {
+    this.sectionTimers.forEach(clearTimeout);
+    this.sectionTimers = [];
+  }
+
+  /** Deep-link from Discover quick actions: ?section=section-menu et al. */
+  private scrollToSection() {
+    const id = this.route.snapshot.queryParamMap.get('section');
+    if (!id) return;
+    this.sectionTimers.push(setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('flash');
+      this.sectionTimers.push(setTimeout(() => el.classList.remove('flash'), 1600));
+    }, 100));
   }
 
   toggleTag(t: string) {
@@ -369,7 +442,7 @@ export class DashboardPage {
     // the same fallback LocationService uses when permission is denied.
     const start: Coords = form.lat !== null && form.lng !== null
       ? { lat: form.lat, lng: form.lng }
-      : { lat: 13.3117, lng: 121.4478 };
+      : DEFAULT_CENTER;
     const map = L.map(host).setView([start.lat, start.lng], 16);
     map.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -469,8 +542,9 @@ export class DashboardPage {
         logo: f.logo,
         coverPhoto: f.coverPhoto,
         // Persist the current schedule result for existing clients and filters.
-        // Reads prefer hours whenever a schedule is present.
-        openNow: hours.length > 0 ? isOpenAt(hours) : false,
+        // Reads prefer hours whenever a schedule is present. A manual close
+        // overrides the schedule, so the stored value stays closed too.
+        openNow: hours.length > 0 ? isOpenAt(hours) && !isManualCloseActive(this.manualCloseRaw()) : false,
         lat: f.lat,
         lng: f.lng,
       });
@@ -485,6 +559,58 @@ export class DashboardPage {
       this.err.set(`Save failed${code ? ` (${code})` : ''}: ${reason}`);
     }
     this.saving.set(false);
+  }
+
+  /** "Tue 10:00 AM" — locale-aware, empty when not manually closed. */
+  reopensLabel(): string {
+    const at = this.reopensAt();
+    return at ? formatDayTime(at) : '';
+  }
+
+  /**
+   * Closes until closeTarget: the first fresh opening after today if open
+   * ("for today"), or the opening after the next period ends when closed
+   * ("skip next opening"). One write path for both.
+   */
+  async closeShop() {
+    if (this.shopBusy()) return;
+    const target = this.closeTarget();
+    // Signals cache until a form edit; a page idle across an opening boundary
+    // could hand us a past instant — never write a close that's already over.
+    if (!target || target.getTime() <= Date.now()) return;
+    this.shopBusy.set(true);
+    this.err.set('');
+    try {
+      const until = Timestamp.fromDate(target);
+      await updateDoc(doc(db, 'restaurants', this.uid), {
+        manuallyClosedUntil: until,
+        openNow: false,
+      });
+      this.manualCloseRaw.set(until);
+      this.msg.set(`Shop closed. Reopens ${this.reopensLabel() || 'later'}.`);
+    } catch {
+      this.err.set('Could not close the shop. Try again.');
+    }
+    this.shopBusy.set(false);
+  }
+
+  /** Clears the manual close; the delete sentinel rides the same single update. */
+  async reopenShop() {
+    if (this.shopBusy()) return;
+    this.shopBusy.set(true);
+    this.err.set('');
+    try {
+      const hours = this.form().hours;
+      await updateDoc(doc(db, 'restaurants', this.uid), {
+        manuallyClosedUntil: deleteField(),
+        openNow: hours.length > 0 ? isOpenAt(hours) : false,
+      });
+      this.manualCloseRaw.set(null);
+      this.msg.set('Shop reopened.');
+    } catch {
+      this.err.set('Could not reopen the shop. Try again.');
+    }
+    this.shopBusy.set(false);
   }
 
   stageNewPhoto(event: Event) {

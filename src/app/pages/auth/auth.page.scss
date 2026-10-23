@@ -2,7 +2,51 @@ ion-content.auth {
   --background: linear-gradient(180deg, #FFC300 0%, #FFE08A 38%, #FFF8EC 38%);
 }
 
+/* Ambient aurora orbs: pure CSS, drift slowly behind the content. */
+.orb {
+  position: fixed;
+  z-index: 0;
+  border-radius: 50%;
+  filter: blur(60px);
+  pointer-events: none;
+}
+
+.orb-a {
+  width: 320px;
+  height: 320px;
+  top: -110px;
+  left: -90px;
+  background: radial-gradient(circle, rgba(255, 195, 0, 0.55), transparent 70%);
+  animation: auth-drift-a 14s ease-in-out infinite alternate;
+}
+
+.orb-b {
+  width: 300px;
+  height: 300px;
+  right: -80px;
+  bottom: -100px;
+  background: radial-gradient(circle, rgba(218, 41, 28, 0.25), transparent 70%);
+  animation: auth-drift-b 18s ease-in-out infinite alternate;
+}
+
+@keyframes auth-drift-a {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(40px, 30px) scale(1.12); }
+}
+
+@keyframes auth-drift-b {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-40px, -30px) scale(1.08); }
+}
+
+@keyframes auth-sheen {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
 .wrap {
+  position: relative;
+  z-index: 1;
   max-width: 420px;
   margin: 0 auto;
   padding: 36px 20px 24px;
@@ -17,26 +61,84 @@ ion-content.auth {
   margin-inline: auto;
 }
 
+/* Stagger: tagline fades in ~0.15s after the logo pop (backwards fill is on the anim class). */
 .tagline {
   margin: 6px 0 22px;
   font-weight: 600;
-  color: #7a1010;
+  color: var(--go2m-ink-danger);
+  animation-delay: 0.15s;
 }
 
 .card {
-  background: var(--ion-card-background, #fff);
-  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fffdf6 100%);
+  border: 1px solid rgba(122, 16, 16, 0.1);
+  border-radius: 24px;
   padding: 18px;
   text-align: left;
-  box-shadow: 0 10px 30px rgba(214, 40, 40, 0.18);
+  box-shadow:
+    0 1px 2px rgba(122, 16, 16, 0.06),
+    0 12px 32px rgba(218, 41, 28, 0.16),
+    0 2px 8px rgba(122, 16, 16, 0.08);
+
+  /* Stagger: card slides up ~0.3s after the logo pop. */
+  animation-delay: 0.3s;
+
+  /* Ionic's :host(.input-fill-solid*) rules (specificity ≥0,2,0) paint the fill
+     grey (#f2f2f2, #d9d9d9 focused) and force a 4px radius, beating the plain
+     ion-input selector — re-assert our fill on those exact states instead. */
+  ion-input.input-fill-solid,
+  ion-input.input-fill-solid:hover,
+  ion-input.input-fill-solid.has-focus {
+    --background: rgba(255, 195, 0, 0.12);
+    --border-color: rgba(43, 33, 24, 0.26);
+    --border-radius: 14px;
+    --color: var(--ion-text-color);
+    --placeholder-color: var(--ion-color-medium);
+  }
 
   ion-input {
-    --border-color: rgba(43, 33, 24, 0.26);
     --highlight-color-focused: var(--ion-color-primary);
+    --color: var(--ion-text-color);
+    caret-color: var(--ion-color-primary);
     margin-top: 14px;
   }
 
   ion-button { margin-top: 18px; --border-radius: 12px; font-weight: 700; }
+
+  /* Red gradient button; sheen sweep only while busy (busy is the only disabled state). */
+  .submit-btn {
+    --background: linear-gradient(135deg, var(--ion-color-primary) 0%, #7a1010 130%);
+  }
+
+  .submit-btn[disabled] {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .submit-btn[disabled]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+    animation: auth-sheen 1.2s ease-in-out infinite;
+  }
+}
+
+/* Dark mode: .card above hardcodes a near-white surface and the fill above a
+   light tint, so the now-white body text would vanish. Swap both to theme
+   tokens (dashboard .panel pattern); text/placeholder follow suit. */
+:host-context(.ion-palette-dark) .card {
+  background: var(--ion-card-background);
+}
+
+:host-context(.ion-palette-dark) .card ion-input.input-fill-solid,
+:host-context(.ion-palette-dark) .card ion-input.input-fill-solid:hover,
+:host-context(.ion-palette-dark) .card ion-input.input-fill-solid.has-focus {
+  --background: var(--ion-color-light);
+  --border-color: var(--ion-color-medium);
+  --color: var(--ion-text-color);
+  --placeholder-color: var(--ion-color-medium);
+  caret-color: var(--ion-color-primary);
 }
 
 .label {
@@ -54,7 +156,7 @@ ion-content.auth {
 .hint {
   margin: 18px 0 0;
   font-size: 13px;
-  color: #7a1010;
+  color: var(--go2m-ink-danger);
 
   b { color: var(--ion-color-primary); }
 }
@@ -76,4 +178,10 @@ ion-content.auth {
     padding: 1px 5px;
     border-radius: 5px;
   }
+}
+
+/* Page-owned animations must also respect reduced motion (global.scss covers only its own classes). */
+@media (prefers-reduced-motion: reduce) {
+  .orb { display: none; }
+  .submit-btn[disabled]::after { animation: none; }
 }

@@ -599,27 +599,24 @@ private async notify(uid: string, kind: 'review' | 'reply', title: string, body:
 
   /**
    * Recomputes the average rating on the restaurant document. Public because account
-   * deletion reuses it: a withdrawn review has to leave the average, or the listing
-   * keeps counting a rating nobody can read any more.
-   * NOTE: this is a client-side write, so a tampered client could skew it.
-   * Move it to a Cloud Function onCreate trigger before going live.
+   * deletion reuses it: a withdrawn review has to leave the average.
+   *
+   * Runs in the push Worker with its service account. The aggregate is no longer
+   * writable by clients (any signed-in user could rewrite any listing's score), so
+   * a failure here is logged by the caller and the score refreshes on the next
+   * review instead of ever being client-mutable.
    */
   async recountRating(restaurantId: string) {
-    const reviews = await this.getReviews(restaurantId);
-    const valid = reviews.filter(r => r.rating >= 1 && r.rating <= 5);
-    if (!valid.length) {
-      // No usable reviews left: clear the aggregate instead of keeping a stale score.
-      await updateDoc(doc(db, 'restaurants', restaurantId), {
-        rating: 0,
-        ratingCount: 0,
-      });
-      return;
-    }
-    const sum = valid.reduce((acc, r) => acc + r.rating, 0);
-    await updateDoc(doc(db, 'restaurants', restaurantId), {
-      rating: Math.round((sum / valid.length) * 10) / 10,
-      ratingCount: valid.length,
+    const base = environment.pushWorkerUrl;
+    if (!base) return;
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) return;
+    const res = await fetch(`${base}/recount-rating`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurantId }),
     });
+    if (!res.ok) throw { code: `recount_http_${res.status}` };
   }
 
   // ---------- promotions ----------

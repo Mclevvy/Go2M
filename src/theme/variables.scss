@@ -70,6 +70,16 @@
   --ion-color-dark-contrast-rgb: 255, 255, 255;
   --ion-color-dark-shade: #171717;
   --ion-color-dark-tint: #313131;
+
+  /*
+   * Ink for the pale status chips (pending / approved / rejected / info). They
+   * are 12% tints, so the text needs a dark ink on white and a bright one over
+   * the near-black dark surface; the dark palette below flips these.
+   */
+  --go2m-ink-warning: #7a5c00;
+  --go2m-ink-success: #1b7a43;
+  --go2m-ink-danger: #7a1010;
+  --go2m-ink-info: #1f4fa8;
 }
 
 body {
@@ -161,4 +171,10 @@ body {
   --ion-color-dark-contrast-rgb: 18, 18, 18;
   --ion-color-dark-shade: #d5d2d0;
   --ion-color-dark-tint: #f3f1ef;
+
+  /* Pale status chips sit on a near-black surface now; lift the ink to stay legible. */
+  --go2m-ink-warning: #ffd44b;
+  --go2m-ink-success: #6fdd96;
+  --go2m-ink-danger: #ff9a92;
+  --go2m-ink-info: #8ab4ff;
 }

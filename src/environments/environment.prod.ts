@@ -13,6 +13,7 @@ export const environment = {
     bucket: 'go2m-photos',
   },
   // Same contract as environment.ts: HUMAN inserts the real Worker URL after
-  // the Task 2 staging deploy.
-  pushWorkerUrl: '',
+  // the Task 2 staging deploy. The Worker sends via FCM (GMS devices) and
+  // Huawei Push Kit (Huawei devices without GMS).
+  pushWorkerUrl: 'https://go2m-push.fermanotifier2026.workers.dev',
 };

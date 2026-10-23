@@ -2,17 +2,17 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
-  IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonProgressBar, IonTitle,
+  IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonProgressBar,
   IonToolbar, IonToggle, IonItem, IonLabel,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  arrowBackOutline, arrowForwardOutline, beerOutline, cafeOutline, eggOutline, fastFoodOutline,
-  fishOutline, flameOutline, iceCreamOutline, leafOutline, locationOutline, nutritionOutline,
+  arrowBackOutline, arrowForwardOutline, cafeOutline, fastFoodOutline,
+  fishOutline, iceCreamOutline, leafOutline, locationOutline,
   pizzaOutline, restaurantOutline, sparklesOutline,
 } from 'ionicons/icons';
 import { CRAVINGS, CRAVING_ICON, DEFAULT_PREFERENCES } from '../../models/place.model';
-import { LottieComponent } from '../../components/lottie/lottie.component';
+import { FOOD_ICONS } from '../../icons/food.icons';
 import { LocationService } from '../../services/location.service';
 import { UserDataService } from '../../services/user-data.service';
 
@@ -29,8 +29,8 @@ const BUDGETS = [
   templateUrl: './welcome.page.html',
   styleUrls: ['./welcome.page.scss'],
   imports: [
-    FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent,
-    IonChip, IonProgressBar, IonToggle, IonItem, IonLabel, LottieComponent,
+    FormsModule, IonHeader, IonToolbar, IonButtons, IonButton, IonIcon, IonContent,
+    IonChip, IonProgressBar, IonToggle, IonItem, IonLabel,
   ],
 })
 export class WelcomePage {
@@ -50,9 +50,9 @@ export class WelcomePage {
   readonly openOnly = signal(false);
 
   constructor() {
-    addIcons({
-      arrowBackOutline, arrowForwardOutline, beerOutline, cafeOutline, eggOutline, fastFoodOutline,
-      fishOutline, flameOutline, iceCreamOutline, leafOutline, locationOutline, nutritionOutline,
+    addIcons({ ...FOOD_ICONS,
+      arrowBackOutline, arrowForwardOutline, cafeOutline, fastFoodOutline,
+      fishOutline, iceCreamOutline, leafOutline, locationOutline,
       pizzaOutline, restaurantOutline, sparklesOutline,
     });
     const prefs = this.userData.preferences();
@@ -78,8 +78,8 @@ export class WelcomePage {
   async useLocation() {
     this.locationState.set('busy');
     try {
-      await this.location.getPosition();
-      this.locationState.set('ok');
+      const c = await this.location.getPosition();
+      this.locationState.set(c.fallback ? 'fail' : 'ok');
     } catch {
       this.locationState.set('fail');
     }

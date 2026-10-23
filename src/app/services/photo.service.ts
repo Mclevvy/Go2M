@@ -123,15 +123,19 @@ export class PhotoService {
    */
   async uploadAvatar(uid: string, file: File): Promise<string> {
     const blob = await this.prepareMenuPhoto(file);
+    // Upload FIRST, then drop the previous file: removing first means any upload
+    // failure (offline, 401, 413) leaves the account with no avatar at all while
+    // Auth/chat still point at the deleted URL.
+    const extension = file.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `restaurants/${uid}/profile/avatar-${Date.now()}.${extension}`;
+    const url = await this.supabase.upload(path, blob, blob.type || file.type);
     // Best-effort cleanup so replaces don't pile up timestamped files.
     try {
       await this.supabase.removePrefix(`restaurants/${uid}/profile/avatar-`);
     } catch {
-      // Non-fatal: the new photo still uploads below.
+      // Non-fatal: the new photo is already live.
     }
-    const extension = file.type === 'image/webp' ? 'webp' : 'jpg';
-    const path = `restaurants/${uid}/profile/avatar-${Date.now()}.${extension}`;
-    return this.supabase.upload(path, blob, blob.type || file.type);
+    return url;
   }
 
   /**

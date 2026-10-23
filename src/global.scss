@@ -213,7 +213,58 @@ ion-content::part(scroll)::-webkit-scrollbar {
  * <div class="tab-bottom-spacer" aria-hidden="true"></div> as the last child
  * of the page's ion-content to keep everything reachable. The tab bar now shows
  * at every width, so this is never hidden.
+ *
+ * Fixed bottom sheets inside a tab page (e.g. the dish detail) can't raise
+ * themselves above the bar — ion-tabs stacks .tabs-inner below the tab bar —
+ * so they use the same space as padding-bottom.
  */
+:root {
+  --tab-bottom-space: calc(104px + env(safe-area-inset-bottom, 0px));
+}
+
 .tab-bottom-spacer {
-  height: calc(104px + env(safe-area-inset-bottom, 0px));
+  height: var(--tab-bottom-space);
+}
+
+/**
+ * The other party in a chat, as a round photo or a letter: both the conversation
+ * row and the chat header show it. ion-avatar only ships --border-radius and a
+ * 64px box, so the size and the centring live here. Set --avatar-size to resize.
+ */
+.avatar-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-size, 40px);
+  height: var(--avatar-size, 40px);
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ion-color-primary);
+  color: var(--ion-color-primary-contrast);
+  font-size: calc(var(--avatar-size, 40px) * 0.4);
+  font-weight: 800;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+@media (max-width: 767.98px) {
+  :root {
+    --tab-bottom-space: calc(98px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  ion-title { font-size: 18px; }
+  h1 { font-size: 1.2rem; }
+  h2 { font-size: 15px; }
+  h3 { font-size: 15px; }
+  ion-card, .ion-card { --padding: 14px; }
+  ion-tab-bar { height: 60px; }
+  ion-tab-bar ion-tab-button { font-size: 11px; }
+  ion-tab-bar ion-tab-button ion-icon { font-size: 20px; }
 }

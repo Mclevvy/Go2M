@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Go2M</string>
+    <string name="title_activity_main">Go2M</string>
+    <string name="package_name">com.go2m.app</string>
+    <string name="custom_url_scheme">com.go2m.app</string>
+</resources>

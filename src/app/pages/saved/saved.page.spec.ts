@@ -6,7 +6,7 @@ import { SavedPage } from './saved.page';
 import { UserDataService } from '../../services/user-data.service';
 import { AuthService } from '../../services/auth.service';
 import { ReservationService } from '../../services/reservation.service';
-import { MyReservationRef, Place, reservationDocId } from '../../models/place.model';
+import { MyReservationRef, Place, Reservation, reservationDocId } from '../../models/place.model';
 
 const place = (id: string, name: string): Place => ({
   id, name, address: 'Calapan', description: '', tags: ['Burgers'],
@@ -140,18 +140,25 @@ describe('SavedPage reservations', () => {
 });
 
 describe('SavedPage owner gating', () => {
-  const setup = async (data: ReturnType<typeof stub>) => {
+  const setup = async (data: ReturnType<typeof stub>, svc: Record<string, unknown> = {}) => {
     await TestBed.configureTestingModule({
       imports: [SavedPage],
       providers: [
         provideRouter([]),
         { provide: UserDataService, useValue: data },
         { provide: AuthService, useValue: { user: signal<any>({ uid: 'u1' }), role: signal<any>('restaurant') } },
-        { provide: ReservationService, useValue: { cancel: () => Promise.resolve() } },
+        { provide: ReservationService, useValue: { cancel: () => Promise.resolve(), ...svc } },
       ],
     }).compileComponents();
     return TestBed.createComponent(SavedPage);
   };
+
+  // The owner reads the restaurant's own document, not the customer's pointer.
+  const booking = (over: Partial<Reservation> = {}): Reservation => ({
+    id: 'c1_1000', restaurantId: 'u1', customerUid: 'c1', customerName: 'Maria',
+    contact: '0917', partySize: 2, slotStart: 1_000, slotEnd: 541_000,
+    status: 'pending', note: '', createdAt: 1, editCount: 0, ...over,
+  });
 
   it('hides favorites content from restaurant accounts', async () => {
     const data = stub();
@@ -179,5 +186,46 @@ describe('SavedPage owner gating', () => {
     fixture.componentInstance.view.set('reservations');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No reservations yet.');
+  });
+
+  it('approves a request and swaps the buttons for the status chip', async () => {
+    const approve = vi.fn(() => Promise.resolve());
+    const fixture = await setup(stub(), { approve, decline: () => Promise.resolve() });
+    const p = fixture.componentInstance;
+    p.view.set('reservations');
+    p.ownerReservations.set([booking()]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Maria');
+    expect(fixture.nativeElement.textContent).toContain('Approve');
+
+    await p.approveBooking(p.ownerReservations()[0]);
+    expect(approve).toHaveBeenCalledWith('u1', 'c1_1000');
+    expect(p.ownerReservations()[0].status).toBe('approved');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Confirmed');
+    expect(fixture.nativeElement.textContent).not.toContain('Approve');
+  });
+
+  it('keeps the request pending when the decision is refused', async () => {
+    const decline = vi.fn(() => Promise.reject({ code: 'permission-denied' }));
+    const fixture = await setup(stub(), { decline, approve: () => Promise.resolve() });
+    const p = fixture.componentInstance;
+    p.view.set('reservations');
+    p.ownerReservations.set([booking()]);
+
+    await p.declineBooking(p.ownerReservations()[0]);
+    expect(decline).toHaveBeenCalledWith('u1', 'c1_1000');
+    expect(p.ownerReservations()[0].status).toBe('pending');
+    expect(p.bookingErr()).not.toBe('');
+  });
+
+  it('loads the restaurant requests for an owner only', async () => {
+    const getForRestaurant = vi.fn(() => Promise.resolve([booking()]));
+    const fixture = await setup(stub(), { getForRestaurant });
+    const p = fixture.componentInstance;
+
+    await p.ionViewWillEnter();
+    expect(getForRestaurant).toHaveBeenCalledWith('u1');
+    expect(p.ownerReservations().length).toBe(1);
   });
 });

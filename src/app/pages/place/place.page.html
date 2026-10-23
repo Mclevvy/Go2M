@@ -15,7 +15,7 @@
   </ion-toolbar>
 </ion-header>
 
-<ion-content class="app-bg">
+<ion-content>
   @if (loading()) {
     <app-loader message="Loading restaurant…" />
   } @else if (place(); as p) {
@@ -79,7 +79,15 @@
               Reserve
             </ion-button>
           }
+          @if (canMessage()) {
+            <ion-button class="message-btn" expand="block" shape="round" color="primary" fill="outline"
+                        [disabled]="messageBusy()" (click)="messageOwner()">
+              <ion-icon slot="start" name="chatbubble-ellipses-outline"></ion-icon>
+              Message owner
+            </ion-button>
+          }
         </div>
+        @if (messageErr()) { <p class="error">{{ messageErr() }}</p> }
       </div>
     </div>
 
@@ -476,6 +484,7 @@
                     [autoGrow]="true"
                     [ngModel]="reserve().note" (ngModelChange)="patchReserve({ note: $event })"></ion-textarea>
 
+      @if (reserveProblem()) { <p class="error">{{ reserveProblem() }}</p> }
       @if (reserveErr()) { <p class="error">{{ reserveErr() }}</p> }
       @if (reserveOk()) { <p class="ok">{{ reserveOk() }}</p> }
 

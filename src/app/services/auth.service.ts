@@ -76,14 +76,16 @@ export class AuthService {
       }
       // Best-effort device registration on every sign-in: denied stays
       // bell-only for the session, failure warns once inside PushService.
-      void this.push.register(uid);
+      // Wrapped so a push-plugin failure on this device can never crash sign-in.
+      try { await this.push.register(uid); } catch { /* push is optional */ }
       return valid;
     } catch (e) {
       // Offline or rules blocked the read. Keep the user signed in and offer to repair.
       this.needsProfile.set(true);
       this.disabled.set(false);
       console.warn('[auth] could not read users/' + uid, e);
-      void this.push.register(uid);
+      // Wrapped so a push-plugin failure on this device can never crash sign-in.
+      try { await this.push.register(uid); } catch { /* push is optional */ }
       return null;
     }
   }
@@ -138,7 +140,12 @@ export class AuthService {
 
   /** Sends the Firebase reset email. Safe to call when the address does not exist. */
   async sendPasswordReset(email: string) {
-    await sendPasswordResetEmail(auth, email.trim());
+    // Without actionCodeSettings the emailed link only works when the Firebase
+    // console Action URL was hand-set; otherwise the button silently does nothing.
+    await sendPasswordResetEmail(auth, email.trim(), {
+      url: `${location.origin}/reset-password`,
+      handleCodeInApp: false,
+    });
   }
 
   /**
@@ -185,9 +192,17 @@ export class AuthService {
 
   async logout() {
     const uid = this.user()?.uid;
+    // Delete this device's push doc BEFORE signOut: users/{uid}/devices is
+    // owner-writable, so a signed-out caller can no longer remove it and the
+    // previous account's pushes would keep landing on this device.
+    // Bounded: an offline delete must never strand the user on a half-signed-out app.
+    if (uid) {
+      await Promise.race([
+        this.push.logout(uid).catch(() => undefined),
+        new Promise<void>(resolve => setTimeout(resolve, 2000)),
+      ]);
+    }
     await signOut(auth);
-    // Drop this device's doc so the next account never inherits its pushes.
-    if (uid) void this.push.logout(uid);
     this.role.set(null);
     this.fullName.set('');
     this.needsProfile.set(false);

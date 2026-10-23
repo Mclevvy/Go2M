@@ -1,0 +1,44 @@
+.brand-bar {
+  --background: var(--ion-background-color);
+  border-bottom: 3px solid var(--ion-color-secondary);
+}
+
+ion-list {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.threads ion-item {
+  --min-height: 64px;
+  --padding-start: 16px;       // row gutter, matches every other page
+  --inner-padding-start: 12px; // avatar → text gap
+}
+
+.threads ion-label { min-width: 0; } // required for the preview ellipsis to bite
+
+.threads h2 {
+  font-weight: 700;
+}
+
+// A long last message stays one line: the row is a preview, not the thread.
+.threads ion-label p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threads ion-note {
+  flex: none;
+  align-self: flex-start;
+  padding-top: 2px;
+  font-size: 12px;
+}
+
+.error {
+  max-width: 720px;
+  margin-inline: auto;
+  text-align: center;
+  padding: 0 20px;
+  font-size: 14px;
+  color: var(--ion-color-danger);
+}

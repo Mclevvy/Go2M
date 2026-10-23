@@ -1,0 +1,104 @@
+# Go2M
+
+Go2M is a cross-platform (mobile-first) restaurant discovery app: customers browse nearby restaurants, chat with owners, leave reviews, and request table reservations; restaurant owners manage listings, menus, and promotions.
+
+**Stack:** Angular 22 + Ionic 9 (Capacitor 8 for Android), Firebase (Auth, Firestore, FCM), a Cloudflare Worker for push delivery and service-account writes, and Supabase Storage for photos.
+
+## Local setup
+
+The repo is developed on Node 25 with Angular CLI 22 (`@angular/build`). Use a current Node version; older LTS lines may fail the build.
+
+```bash
+npm ci
+npm start       # ng serve — dev server
+npm run build   # ng build — production output in www/ (Capacitor webDir)
+npm test        # ng test (watch mode); for CI: npx ng test --watch=false
+npm run lint    # ng lint (angular-eslint)
+```
+
+`ng test` runs vitest via the `@angular/build:unit-test` builder (see `angular.json`).
+
+## Firebase
+
+- Project id: `go2m-71c83`.
+- `src/environments/environment.ts` (replaced by `environment.prod.ts` at build time via `fileReplacements`) holds the public Firebase web config. The API key is public by design — the client boundary is `firestore.rules`, not key secrecy.
+- `android/app/google-services.json` is required for Android builds. It is gitignored (`android/.gitignore`), so a fresh clone must be given the file before `npx cap sync android` / Gradle builds work.
+
+## Firestore deploy order (mandatory)
+
+Deploy in this sequence:
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes
+# then deploy the Worker (see below)
+# then build the app
+```
+
+Why this order:
+
+1. **Rules/indexes before the Worker** — new notification writes (kind `reservation` now requires a `reservationId`) only pass `firestore.rules` once the updated rules are deployed; the notification index in `firestore.indexes.json` must exist for the app's queries.
+2. **Worker before the app build** — the app calls the Worker's `/recount-rating` route; rating aggregates only update once the Worker is deployed.
+
+## Cloudflare Worker: `workers/push`
+
+Worker `go2m-push` (see `workers/push/wrangler.toml`). All routes require a verified Firebase ID token (Google JWKS) and CORS-allowlisted origins.
+
+| Route | Purpose |
+|---|---|
+| `POST /push` | Sends one push per device via FCM (Android/GMS) or Huawei Push Kit, loads recipient device docs from Firestore REST, prunes dead tokens. |
+| `POST /identity` | Resolves the real name/photo behind the restaurant's own conversation ids, on the owner's behalf, using the service account. |
+| `POST /reservation-ack` | Writes the restaurant's one thank-you message into the reservation thread with the service account (client rules cannot do it). Best-effort: skips are `200 { sent: false }`. |
+| `POST /recount-rating` | Recomputes a restaurant's `rating`/`ratingCount` from the reviews — clients may not write the aggregate. |
+
+Deploy and test, from `workers/push/`:
+
+```bash
+npx wrangler deploy
+npx vitest run
+```
+
+Typecheck:
+
+```bash
+npx tsc --ignoreConfig --noEmit --target es2022 --module esnext --moduleResolution bundler --strict --skipLibCheck --lib es2022,dom src/index.ts src/index.test.ts
+```
+
+Required secrets (set with `npx wrangler secret put`, never in the repo; also in gitignored `.dev.vars` for local `wrangler dev`):
+
+- `FCM_PROJECT_ID` (required) — Firebase project id, also the ID-token `aud`
+- `FCM_SERVICE_ACCOUNT_JSON` (required) — Firebase service-account key JSON
+- `HUAWEI_APP_ID`, `HUAWEI_APP_SECRET` (optional) — without them, Huawei devices are skipped
+
+KV binding: `PUSH_KV` (hourly push counters per user), declared in `wrangler.toml`.
+
+## Supabase Storage
+
+Photos are hosted on Supabase (`go2m-photos` bucket) because Firebase Storage requires the Blaze plan. The Supabase publishable key in `environment.ts` is public by design. Writes are authorized by the Firebase ID token forwarded with each request; policies live in `supabase-storage-policies.sql` (repo root). Client code: `src/app/services/supabase-storage.service.ts`.
+
+## Android
+
+Build the web assets, sync, then open the native project:
+
+```bash
+npm run build
+npx cap sync android
+```
+
+Open `android/` in Android Studio (Capacitor app id `com.go2m.app`; webDir `www`).
+
+Known repo issue: most of `android/` is currently untracked in git — a fresh clone has no usable Android project until those files are committed.
+
+## Tests
+
+Two separate pipelines:
+
+- Angular app specs: `src/**/*.spec.ts` via `ng test` (vitest, `src/test-setup.ts`).
+- Worker suite: `workers/push/src/index.test.ts` via `npx vitest run` from `workers/push/`, with its own `vitest.config.ts`.
+
+## Pre-launch checklist
+
+- [ ] Firestore rules + indexes not yet deployed (`firebase deploy --only firestore:rules,firestore:indexes`).
+- [ ] Worker `/recount-rating` not yet deployed.
+- [ ] Notifications of kind `reservation` now require a `reservationId` field — older installed APKs will not produce them.
+- [ ] 50 seeded restaurant accounts still share a known password; must be rotated or disabled in the Firebase console.
+- [ ] Untracked source files must be committed (`git add -A src android scripts docs`) or a fresh clone will not build.

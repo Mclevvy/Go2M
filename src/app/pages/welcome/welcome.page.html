@@ -1,26 +1,20 @@
+@if (step() > 0) {
 <ion-header class="ion-no-border">
   <ion-toolbar color="light">
     <ion-buttons slot="start">
-      @if (step() > 0) {
-        <ion-button (click)="step.set(step() - 1)" aria-label="Back">
-          <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
-        </ion-button>
-      }
+      <ion-button (click)="step.set(step() - 1)" aria-label="Back">
+        <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
+      </ion-button>
     </ion-buttons>
-    <ion-title>Welcome to Go2M</ion-title>
   </ion-toolbar>
-  @if(step() > 0) {
-    <ion-progress-bar [value]="(step() + 1) / 3" color="primary"></ion-progress-bar>
-  }
+  <ion-progress-bar [value]="(step() + 1) / 3" color="primary"></ion-progress-bar>
 </ion-header>
+}
 
-<ion-content color="primary" [class.onboarding-gradient]="step() === 0">
+<ion-content color="primary" [fullscreen]="step() === 0" [class.onboarding-gradient]="step() === 0">
   <div class="wrap">
     @if (step() === 0) {
       <div class="onboarding-step">
-        <div class="burger-graphic">
-          <app-lottie class="brand-anim" src="assets/animations/welcome.json" label="Find food near you" />
-        </div>
         <h1 class="onboarding-title">Step Into Flavor World</h1>
         <p class="onboarding-sub">Go2M shows you restaurants and street food near you, ranked by what you actually want to eat.</p>
         

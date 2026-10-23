@@ -5,7 +5,7 @@
  * an inbox doc behind a 'report' push. Re-adding it means a rules change and a
  * producer, not a type entry.
  */
-export type NotificationKind = 'review' | 'reply' | 'listing' | 'promotion' | 'system' | 'reservation';
+export type NotificationKind = 'review' | 'reply' | 'listing' | 'promotion' | 'system' | 'reservation' | 'message';
 
 export interface AppNotification {
   id: string;
@@ -24,6 +24,7 @@ export const KIND_ICONS: Record<NotificationKind, string> = {
   promotion: 'pricetag-outline',
   reservation: 'calendar-outline',
   system: 'sparkles-outline',
+  message: 'chatbubble-outline',
 };
 
 export const KIND_COLORS: Record<NotificationKind, string> = {
@@ -33,6 +34,7 @@ export const KIND_COLORS: Record<NotificationKind, string> = {
   promotion: 'tertiary',
   reservation: 'tertiary',
   system: 'secondary',
+  message: 'primary',
 };
 
 export function docToNotification(id: string, d: any): AppNotification {

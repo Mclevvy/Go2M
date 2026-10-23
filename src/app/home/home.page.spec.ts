@@ -69,7 +69,7 @@ describe('HomePage', () => {
       place({ id: 'shut', distanceM: 300, openNow: false }),
     ]);
 
-    page.maxDistance.set(500);
+    page.maxDistance.set(1000);
     (page as any).applyFilters();
     expect(page.shown().map(p => p.id)).toEqual(['near', 'shut']);
 
@@ -77,6 +77,31 @@ describe('HomePage', () => {
     page.openOnly.set(true);
     (page as any).applyFilters();
     expect(page.shown().map(p => p.id)).toEqual(['near', 'far']);
+  });
+
+  it('maps radius slider index to metres including 30km', () => {
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    page.allPlaces.set([
+      place({ id: 'near', distanceM: 200 }),
+      place({ id: 'far', distanceM: 25000 }),
+    ]);
+
+    page.onRadiusInput({ detail: { value: 6 } });
+    expect(page.maxDistance()).toBe(30000);
+    expect(page.distIndex()).toBe(6);
+    expect(page.distLabel()).toBe('Within 30 km');
+    expect(page.shown().map(p => p.id)).toEqual(['near', 'far']);
+
+    page.onRadiusInput({ detail: { value: 1 } });
+    expect(page.maxDistance()).toBe(1000);
+    expect(page.distIndex()).toBe(1);
+    expect(page.distLabel()).toBe('Within 1 km');
+    expect(page.shown().map(p => p.id)).toEqual(['near']);
+
+    page.onRadiusInput({ detail: { value: 0 } });
+    expect(page.maxDistance()).toBe(0);
+    expect(page.distIndex()).toBe(0);
+    expect(page.distLabel()).toBe('Any distance');
   });
 
   it('sorts by rating and matches searched menu items', () => {

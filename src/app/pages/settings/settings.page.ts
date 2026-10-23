@@ -31,57 +31,70 @@ const SECTIONS: Array<{ id: Section; label: string; icon: string }> = [
   { id: 'legal', label: 'Legal', icon: 'cloud-offline-outline' },
 ];
 
-const FAQ: Array<{ q: string; a: string }> = [
+const FAQ: Array<{ q: string; a: string; audience: 'owner' | 'customer' | 'both' }> = [
   {
     q: 'My restaurant is not showing on Discover. Why?',
+    audience: 'owner',
     a: 'New listings start as pending and stay hidden until an admin approves them. The Manage tab shows your current status at the top.',
   },
   {
     q: 'How do I change my location?',
+    audience: 'owner',
     a: 'Go to My Restaurant and update the address and coordinates, or tap the location picker in the address field. Then save.',
   },
   {
     q: 'Why did my photo not appear?',
+    audience: 'owner',
     a: 'Menu and listing photos are stored on Supabase. Uploads fail when Supabase is not configured, the bucket is missing, or its storage policies do not allow your folder. Listings keep their existing image until an upload succeeds.',
   },
   {
     q: 'How do I remove a menu item?',
+    audience: 'owner',
     a: 'Use the switch next to an item to mark it unavailable, or delete it entirely with the bin button. Unavailable items stay off the customer menu.',
   },
   {
     q: 'Can I use Go2M without location access?',
+    audience: 'customer',
     a: 'Yes. Without location, Discover falls back to your last known area and you can still search and filter manually.',
   },
   {
     q: 'How do I report a wrong listing?',
+    audience: 'customer',
     a: 'Open the restaurant and tap Report. An admin reviews every report from the admin console.',
   },
   {
     q: 'What does the app PIN do?',
+    audience: 'both',
     a: 'The optional PIN only unlocks Go2M on a device where you are already signed in. It never replaces your password: signing out, signing in on another device, or forgetting the PIN still requires the full password.',
   },
   {
     q: 'I forgot my app PIN. What now?',
+    audience: 'both',
     a: 'Sign out from the Account tab and sign back in with your email and password, then set a fresh PIN in Settings → Security. The old PIN cannot be recovered because only its salted hash is stored.',
   },
   {
     q: 'How do I switch between light and dark mode?',
+    audience: 'both',
     a: 'Open Settings → Appearance and pick Light, Dark, or System. System follows your phone or browser setting automatically.',
   },
   {
     q: 'I uploaded a cover photo but it is not showing. Why?',
+    audience: 'owner',
     a: 'The photo uploads first and the listing saves second. If saving fails — for example the listing was rejected by the server rules — the photo stays staged but unpublished. Fix the error shown under the Save button and press Save again.',
   },
   {
     q: 'How do I set my restaurant location without GPS?',
+    audience: 'owner',
     a: 'On the Manage tab tap “Pin manually on map”, drag the pin or tap the map where your restaurant is, confirm the pin, then save. Stand at the shop when using “Use my current location” for the most accurate result.',
   },
   {
     q: 'What happens when I delete my account?',
+    audience: 'both',
     a: 'Everything is removed: your profile, saved places, history, searches and notifications — plus your listing, menu, reviews and promotions if you own a restaurant. This cannot be undone, so export anything you need first.',
   },
   {
     q: 'How do customer reviews and ratings work?',
+    audience: 'both',
     a: 'Each customer can leave one review per restaurant and update it later. The star average recalculates automatically. Owners cannot review their own listing, and fake or abusive reviews are removed by moderators.',
   },
 ];
@@ -105,7 +118,11 @@ export class SettingsPage {
   readonly theme = inject(ThemeService);
 
   readonly sections = SECTIONS;
-  readonly faq = FAQ;
+  // Role-filtered FAQ: owners see owner+shared, everyone else (customer, admin) sees customer+shared.
+  get faq() {
+    const owner = this.isOwner();
+    return FAQ.filter((f) => f.audience === 'both' || (owner ? f.audience === 'owner' : f.audience === 'customer'));
+  }
   readonly section = signal<Section>('account');
 
   readonly busy = signal(false);
@@ -142,6 +159,9 @@ export class SettingsPage {
     const role = this.auth.role();
     return role === 'restaurant' ? 'Restaurant owner' : role === 'admin' ? 'Admin' : 'Customer';
   });
+
+  /** Owners have no saved-places or cravings concept — those rows are customer-only. */
+  readonly isOwner = computed(() => this.auth.role() === 'restaurant');
 
   readonly roleIcon = computed(() => {
     const role = this.auth.role();

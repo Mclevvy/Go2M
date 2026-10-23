@@ -134,7 +134,7 @@ h1 {
     font-size: 12px;
     font-weight: 700;
 
-    &.perfect { color: #1b7a43; }
+    &.perfect { color: var(--go2m-ink-success); }
   }
 
   .meta {
@@ -178,6 +178,20 @@ h1 {
   padding: 10px 12px;
   border-radius: 12px;
   background: rgba(255, 199, 44, 0.2);
-  color: #7a5c00;
+  color: var(--go2m-ink-warning);
   font-size: 13px;
+}
+
+@media (min-width: 1024px) {
+  .wrap {
+    max-width: 720px;
+  }
+
+  .result {
+    padding: 12px;
+  }
+
+  .result .title {
+    font-size: 15px;
+  }
 }

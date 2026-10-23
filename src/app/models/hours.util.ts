@@ -99,6 +99,64 @@ export function isOpenAt(hours: OpeningPeriod[], now = new Date()): boolean {
   );
 }
 
+/** Moment the opening period covering `at` closes (handles overnight runs); null if none covers. */
+export function periodEndAt(hours: OpeningPeriod[], at: Date): Date | null {
+  const minute = at.getDay() * MINUTES_PER_DAY + at.getHours() * 60 + at.getMinutes();
+  for (const period of hours) {
+    for (const [start, end] of periodMinutes(period)) {
+      if (minute < start || minute >= end) continue;
+      // A Saturday overnight run is folded at the week end; its real close is the folded tail.
+      const closeMinute = end === MINUTES_PER_WEEK
+        ? MINUTES_PER_WEEK + minutesSinceMidnight(period.closesAt)
+        : end;
+      return new Date(at.getTime() + (closeMinute - minute) * 60_000);
+    }
+  }
+  return null;
+}
+
+/** Reads a Firestore Timestamp, a Date, epoch milliseconds or an ISO string. */
+export function asDate(value: unknown): Date | null {
+  // Callability check (not just `in`): rules allow any map here, and calling a
+  // non-function toDate would throw inside mapper loops and break list reads.
+  const fn = typeof value === 'object' && value !== null
+    ? (value as { toDate?: unknown }).toDate
+    : undefined;
+  const raw = typeof fn === 'function' ? fn.call(value) : value;
+  const date = raw instanceof Date || typeof raw === 'number' || typeof raw === 'string'
+    ? new Date(raw)
+    : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+/** A manual close is active only while its until-moment is still ahead of now. */
+export function isManualCloseActive(until: unknown, now = new Date()): boolean {
+  const date = asDate(until);
+  return !!date && date.getTime() > now.getTime();
+}
+
+// ponytail: a minute-per-step scan capped at 8 days (~11.5k isOpenAt calls, a few
+// ms). Jump straight to each period's opening time if that ever shows up hot.
+function walkToOpen(hours: OpeningPeriod[], from: Date, accept: (at: Date) => boolean): Date | null {
+  if (!hours.length) return null;
+  const at = new Date(Math.ceil(from.getTime() / 60_000) * 60_000);
+  for (let i = 0; i < 8 * MINUTES_PER_DAY; i++) {
+    if (isOpenAt(hours, at) && accept(at)) return new Date(at);
+    at.setMinutes(at.getMinutes() + 1);
+  }
+  return null;
+}
+
+export function nextOpeningAt(hours: OpeningPeriod[], from = new Date()): Date | null {
+  return walkToOpen(hours, from, () => true);
+}
+
+/** First moment >= from where the shop opens fresh (the previous minute is closed),
+ *  so continuing overnight runs and same-day later shifts are both skipped. */
+export function nextFreshOpeningAt(hours: OpeningPeriod[], from = new Date()): Date | null {
+  return walkToOpen(hours, from, at => !isOpenAt(hours, new Date(at.getTime() - 60_000)));
+}
+
 function formatTime(time: string): string {
   const [hours, minutes] = time.split(':').map(Number);
   const suffix = hours < 12 ? 'AM' : 'PM';

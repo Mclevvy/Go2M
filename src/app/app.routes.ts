@@ -26,6 +26,29 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/saved/saved.page').then(m => m.SavedPage),
       },
       {
+        // Signed-in only, for both roles: the page renders the customer's bookings
+        // or the restaurant's incoming requests from the same collection.
+        path: 'reservations',
+        canActivate: [authGuard],
+        loadComponent: () => import('./pages/reservations/reservations.page').then(m => m.ReservationsPage),
+      },
+      {
+        // Signed-in only, for both roles: one thread per customer+restaurant pair.
+        path: 'messages',
+        canActivate: [authGuard],
+        loadComponent: () => import('./pages/messages/messages.page').then(m => m.MessagesPage),
+      },
+      {
+        // Sibling of 'messages', not a child of it: a nested route needs its own
+        // ion-router-outlet in the list page, which would render the thread inside
+        // the list page's DOM with the list header still above it. A sibling gets
+        // the full page and keeps the Messages tab selected (the tab matches on the
+        // URL's first segment after /tabs), the same way place/:id works.
+        path: 'messages/:conversationId',
+        canActivate: [authGuard],
+        loadComponent: () => import('./pages/messages/chat/chat.page').then(m => m.ChatPage),
+      },
+      {
         path: 'account',
         loadComponent: () => import('./pages/account/account.page').then(m => m.AccountPage),
       },

@@ -1,0 +1,78 @@
+<ion-header class="brand-bar">
+  <ion-toolbar>
+    <ion-title>Reservations</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (isOwner()) {
+    @if (loading()) {
+      <app-loader message="Loading reservations…" />
+    } @else if (requests().length === 0) {
+      <app-empty message="No upcoming requests." detail="Table requests from customers will show up here." />
+    } @else {
+      <ion-list class="reservations">
+        @for (r of requests(); track r.id) {
+          <ion-item class="reservation-row">
+            <ion-label>
+              <h2>{{ r.customerName }}</h2>
+              <p>{{ slotLabel(r) }}</p>
+              @if (r.status === 'pending') { <p class="status">{{ statusLabel(r.status) }}</p> }
+            </ion-label>
+            @if (r.status === 'pending') {
+              <div slot="end" class="booking-actions">
+                <ion-button size="small" fill="solid" color="success"
+                            [disabled]="busy() === r.id"
+                            (click)="approve(r)"
+                            aria-label="Approve reservation for {{ r.customerName }}">Approve</ion-button>
+                <ion-button size="small" fill="outline" color="medium"
+                            [disabled]="busy() === r.id"
+                            (click)="decline(r)"
+                            aria-label="Decline reservation for {{ r.customerName }}">Decline</ion-button>
+              </div>
+            } @else {
+              <ion-chip slot="end" [color]="statusColor(r.status)">{{ statusLabel(r.status) }}</ion-chip>
+            }
+          </ion-item>
+        }
+      </ion-list>
+    }
+  } @else if (!userData.ready()) {
+    <app-loader message="Loading your reservations…" />
+  } @else if (upcoming().length === 0) {
+    <app-empty message="No upcoming reservations." detail="Open a restaurant and tap Reserve to request a table." />
+  } @else {
+    <ion-list class="reservations">
+      @for (r of upcoming(); track r.id) {
+        <ion-item class="reservation-row">
+          <ion-label>
+            <h2>{{ r.restaurantName }}</h2>
+            <p>{{ slotLabel(r) }}</p>
+            <p class="status">{{ statusLabel(r.status) }}</p>
+          </ion-label>
+          @if (canCancel(r)) {
+            <ion-button slot="end" size="small" fill="outline" color="danger"
+                        (click)="openCancel(r)" aria-label="Cancel reservation at {{ r.restaurantName }}">
+              Cancel
+            </ion-button>
+          } @else {
+            <ion-chip slot="end" [color]="statusColor(r.status)">{{ statusLabel(r.status) }}</ion-chip>
+          }
+        </ion-item>
+      }
+    </ion-list>
+  }
+
+  @if (err()) { <p class="error" role="alert">{{ err() }}</p> }
+  @if (msg()) { <p class="ok" role="status">{{ msg() }}</p> }
+
+  <ion-alert
+    [isOpen]="!!cancelTarget()"
+    header="Cancel this reservation?"
+    message="The restaurant will be notified."
+    [buttons]="cancelButtons"
+    (didDismiss)="cancelTarget.set(null)">
+  </ion-alert>
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+</ion-content>

@@ -6,11 +6,12 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  beerOutline, cafeOutline, checkmarkCircle, eggOutline, fastFoodOutline, fishOutline, flameOutline,
-  iceCreamOutline, leafOutline, nutritionOutline, pizzaOutline, restaurantOutline, sparklesOutline,
+  cafeOutline, checkmarkCircle, fastFoodOutline, fishOutline,
+  iceCreamOutline, leafOutline, pizzaOutline, restaurantOutline, sparklesOutline,
 } from 'ionicons/icons';
 
 import { CRAVING_ICON, CRAVINGS, UserPreferences } from '../../models/place.model';
+import { FOOD_ICONS } from '../../icons/food.icons';
 import { UserDataService } from '../../services/user-data.service';
 
 @Component({
@@ -38,9 +39,9 @@ export class PreferencesPage {
   private router = inject(Router);
 
   constructor() {
-    addIcons({
-      beerOutline, cafeOutline, checkmarkCircle, eggOutline, fastFoodOutline, fishOutline, flameOutline,
-      iceCreamOutline, leafOutline, nutritionOutline, pizzaOutline, restaurantOutline, sparklesOutline,
+    addIcons({ ...FOOD_ICONS,
+      cafeOutline, checkmarkCircle, fastFoodOutline, fishOutline,
+      iceCreamOutline, leafOutline, pizzaOutline, restaurantOutline, sparklesOutline,
     });
   }
 
@@ -64,13 +65,15 @@ export class PreferencesPage {
   }
 
   async save() {
-    await this.userData.savePreferences(this.form());
+    if (!(await this.userData.savePreferences(this.form()))) return;
     this.saved.set(true);
     setTimeout(() => this.saved.set(false), 1800);
   }
 
   reset() {
-    this.form.set({ cravings: [], maxPrice: 0, maxDistance: 0, openOnly: false });
+    // Taste defaults only: keep onboarding state, clear the Decide flag so the
+    // Home prompt offers the flow again.
+    this.form.set({ ...this.form(), cravings: [], maxPrice: 0, maxDistance: 0, openOnly: false, decideCompleted: false });
   }
 
   back() {

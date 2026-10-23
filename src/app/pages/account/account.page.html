@@ -103,15 +103,17 @@
             </ion-item>
           }
 
-          <ion-item button detail (click)="go('/my-reviews')">
-            <ion-icon slot="start" name="star-outline"></ion-icon>
-            <ion-label>
-              <h3>My Reviews</h3>
-              <p>{{ userData.myReviews().length }} review{{ userData.myReviews().length === 1 ? '' : 's' }} written</p>
-            </ion-label>
-          </ion-item>
+          @if (!isRestaurant()) {
+            <ion-item button detail (click)="go('/my-reviews')">
+              <ion-icon slot="start" name="star-outline"></ion-icon>
+              <ion-label>
+                <h3>My Reviews</h3>
+                <p>{{ userData.myReviews().length }} review{{ userData.myReviews().length === 1 ? '' : 's' }} written</p>
+              </ion-label>
+            </ion-item>
+          }
 
-          <ion-item button detail (click)="go('/tabs/saved', { view: 'reservations' })">
+          <ion-item button detail (click)="go('/tabs/reservations')">
             <ion-icon slot="start" name="calendar-outline"></ion-icon>
             <ion-label>
               <h3>My Reservations</h3>

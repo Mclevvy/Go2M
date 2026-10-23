@@ -24,11 +24,11 @@ describe('TabsPage', () => {
     return TestBed.createComponent(TabsPage);
   };
 
-  it('shows Discover, Saved and Account for a customer', async () => {
+  it('shows Discover, Saved, Reservations and Account for a customer', async () => {
     const fixture = await setup('customer');
     fixture.detectChanges();
     const tabs = [...fixture.nativeElement.querySelectorAll('ion-tab-button')].map((b: any) => b.getAttribute('tab'));
-    expect(tabs).toEqual(['discover', 'saved', 'account']);
+    expect(tabs).toEqual(['discover', 'saved', 'reservations', 'account']);
     expect(fixture.componentInstance.isRestaurant()).toBe(false);
   });
 
@@ -39,11 +39,11 @@ describe('TabsPage', () => {
     expect(bar.querySelectorAll('a').length).toBe(0);
   });
 
-  it('adds the Manage tab for a restaurant', async () => {
+  it('hides Saved and adds the Manage tab for a restaurant', async () => {
     const fixture = await setup('restaurant');
     fixture.detectChanges();
     const tabs = [...fixture.nativeElement.querySelectorAll('ion-tab-button')].map((b: any) => b.getAttribute('tab'));
-    expect(tabs).toEqual(['discover', 'saved', 'manage', 'account']);
+    expect(tabs).toEqual(['discover', 'manage', 'reservations', 'account']);
     expect(fixture.componentInstance.isRestaurant()).toBe(true);
   });
 });

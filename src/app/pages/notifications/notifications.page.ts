@@ -6,8 +6,8 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  arrowBackOutline, chatbubbleEllipsesOutline, flagOutline, shieldCheckmarkOutline,
-  sparklesOutline, starOutline, trashOutline,
+  arrowBackOutline, calendarOutline, chatbubbleEllipsesOutline, chatbubbleOutline, flagOutline,
+  pricetagOutline, shieldCheckmarkOutline, sparklesOutline, starOutline, trashOutline,
 } from 'ionicons/icons';
 import { NotificationService } from '../../services/notification.service';
 import { KIND_COLORS, KIND_ICONS, timeAgo } from '../../models/notification.model';
@@ -30,8 +30,8 @@ export class NotificationsPage {
 
   constructor() {
     addIcons({
-      arrowBackOutline, chatbubbleEllipsesOutline, flagOutline,
-      shieldCheckmarkOutline, sparklesOutline, starOutline, trashOutline,
+      arrowBackOutline, calendarOutline, chatbubbleEllipsesOutline, chatbubbleOutline, flagOutline,
+      pricetagOutline, shieldCheckmarkOutline, sparklesOutline, starOutline, trashOutline,
     });
   }
 

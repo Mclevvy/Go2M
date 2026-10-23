@@ -13,8 +13,10 @@ const TITLE = 'Your table for Friday is booked';
 const BODY = 'We kept the window seat you asked for.';
 const LINK = '/reservations/r-7';
 const ACCESS = 'fixture-service-account-access-token';
+/** The updateTime every fixture thread doc reports; the PATCH carries it as precondition. */
+const UPDATE_TIME = '2026-10-16T00:00:00Z';
 
-const KINDS = ['review', 'reply', 'listing', 'promotion', 'system', 'reservation'];
+const KINDS = ['review', 'reply', 'listing', 'promotion', 'system', 'reservation', 'message'];
 
 const RSASSA = { name: 'RSASSA-PKCS1-v1_5' } as const;
 const GEN = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) } as const;
@@ -69,11 +71,78 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 /** Fixture inbox contents: 'empty', or a doc overriding only what differs from the request. */
 type Inbox = 'empty' | { kind?: string; link?: string; read?: boolean; createdAt?: string };
 
+/**
+ * Fixtures for POST /identity: thread docs keyed by conversation id, the
+ * users/{uid} fullName per customer, and the Auth record's photoUrl per
+ * customer. A number stands for the http status of a refused read; an absent
+ * thread is a 404, an absent name an empty doc, an absent auth entry no photo.
+ */
+type IdentityFixtures = {
+  threads?: Record<string, Record<string, string> | number>;
+  names?: Record<string, string | number>;
+  auth?: Record<string, string | number>;
+  /** Puts disabled:true on the caller's profile doc, for the suspension check. */
+  disabled?: boolean;
+};
+
+/**
+ * Fixtures for POST /reservation-ack: the reservation doc (plain values; a
+ * number is the http status of a refused read, an absent doc a 404), the
+ * conversation ids that exist, and the message ids already in a thread.
+ */
+type AckFixtures = {
+  reservation?: Record<string, unknown> | number;
+  threads?: string[];
+  messages?: string[];
+  /** Http status of the greeting PATCH, the conversation read, the summary PATCH. */
+  messageWriteStatus?: number;
+  threadReadStatus?: number;
+  threadWriteStatus?: number;
+};
+
+/** Fixtures for POST /recount-rating: the listing doc, the caller's own review, the review list, the aggregate write. */
+type RecountFixtures = {
+  /** Http status of GET restaurants/{rid}; 404 = the listing does not exist. */
+  listingStatus?: number;
+  /** Http status of GET restaurants/{rid}/reviews/{caller}; 200 = the caller reviewed it. */
+  ownStatus?: number;
+  /** Ratings in the listing's review page, or the http status of a refused list read. */
+  ratings?: number[] | number;
+  writeStatus?: number;
+};
+
+/** REST field values back to plain JS, for the assertions. */
+const plain = (fields: Record<string, any> = {}): Record<string, any> =>
+  Object.fromEntries(
+    Object.entries(fields).map(([k, v]) => {
+      const [type, value] = Object.entries(v)[0] as [string, any];
+      if (type === 'integerValue' || type === 'doubleValue') return [k, Number(value)];
+      if (type === 'arrayValue') return [k, (value.values ?? []).map((x: any) => x.stringValue)];
+      return [k, value];
+    }),
+  );
+
+/** Plain fixture values to the REST field shapes a document read returns. */
+const restFields = (data: Record<string, unknown>): Record<string, any> =>
+  Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [k,
+      typeof v === 'number' ? { integerValue: String(v) }
+        : typeof v === 'boolean' ? { booleanValue: v }
+          : { stringValue: v }]),
+  );
+
 /** Routes the upstream calls the Worker makes; records what it asked for. */
-function install(options: { devices?: { id: string; token: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any } } = {}) {
+function install(options: { devices?: { id: string; token: string; platform?: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any }; huaweiSend?: (token: string) => { status: number; body: any }; identity?: IdentityFixtures; ack?: AckFixtures; recount?: RecountFixtures } = {}) {
   const deleted: string[] = [];
   const messages: { token: string; title: string; body: string; data: any }[] = [];
+  const huaweiMessages: any[] = [];
   const tokenHeaders: (string | undefined)[] = [];
+  const patches: { id: string; paths: string[]; values: Record<string, string>; precondition?: string }[] = [];
+  const lookups: string[] = [];
+  const conversations: { id: string; paths: string[]; fields: Record<string, any> }[] = [];
+  const ackWrites: { conversationId: string; messageId: string; fields: Record<string, any> }[] = [];
+  const recountWrites: { id: string; paths: string[]; fields: Record<string, any> }[] = [];
+  let queries = 0;
   let jwksFetches = 0;
   vi.stubGlobal(
     'fetch',
@@ -85,9 +154,17 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
         return json(200, { keys: [jwk] });
       }
       if (url.startsWith('https://oauth2.googleapis.com/token')) return json(200, { access_token: ACCESS, expires_in: 3600 });
+      if (url.startsWith('https://identitytoolkit.googleapis.com/v1/projects/')) {
+        const uid = JSON.parse(init.body).localId[0];
+        lookups.push(uid);
+        const fixture = options.identity?.auth?.[uid];
+        if (typeof fixture === 'number') return json(fixture, { error: { message: 'INTERNAL' } });
+        return json(200, { users: fixture === undefined ? [] : [{ photoUrl: fixture }] });
+      }
       if (url.startsWith('https://firestore.googleapis.com')) {
         tokenHeaders.push(init?.headers?.Authorization);
         if (url.endsWith(':runQuery')) {
+          queries++;
           if (options.inboxStatus && options.inboxStatus !== 200) return json(options.inboxStatus, { error: { status: 'UNAVAILABLE' } });
           return inboxStream(JSON.parse(init.body).structuredQuery, options.inbox);
         }
@@ -95,11 +172,98 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
           deleted.push(url);
           return json(options.deleteStatus ?? 200, {});
         }
+        // POST /recount-rating reads and the aggregate write.
+        if (options.recount) {
+          const path = url.split('?')[0];
+          if (/\/documents\/restaurants\/[^/]+\/reviews\/[^/?]+$/.test(path)) {
+            const status = options.recount.ownStatus ?? 200;
+            return status === 200 ? json(200, { fields: {} }) : json(status, { error: { status: 'PERMISSION_DENIED' } });
+          }
+          if (/\/documents\/restaurants\/[^/]+\/reviews$/.test(path)) {
+            if (typeof options.recount.ratings === 'number') return json(options.recount.ratings, { error: { status: 'UNAVAILABLE' } });
+            return json(200, {
+              documents: (options.recount.ratings ?? []).map(r => ({ fields: { rating: { integerValue: String(r) } } })),
+            });
+          }
+          const restaurant = path.match(/\/documents\/restaurants\/([^/?]+)$/);
+          if (restaurant && method === 'PATCH') {
+            const fields = plain(JSON.parse(init.body).fields);
+            recountWrites.push({
+              id: restaurant[1],
+              paths: new URL(url).searchParams.getAll('updateMask.fieldPaths'),
+              fields,
+            });
+            return json(options.recount.writeStatus ?? 200, {});
+          }
+          if (restaurant) {
+            const status = options.recount.listingStatus ?? 200;
+            return status === 200 ? json(200, { fields: {} }) : json(status, { error: { status: 'NOT_FOUND' } });
+          }
+        }
+        // /reservation-ack reads and writes: matched on the path only, and only
+        // when its fixtures are in play, so every earlier test stays untouched.
+        if (options.ack) {
+          const path = url.split('?')[0];
+          const reservation = path.match(/\/documents\/restaurants\/[^/]+\/reservations\/([^/?]+)$/);
+          if (reservation) {
+            const fixture = options.ack.reservation;
+            if (typeof fixture !== 'object') return json(typeof fixture === 'number' ? fixture : 404, { error: { status: 'NOT_FOUND' } });
+            return json(200, { fields: restFields(fixture) });
+          }
+          const message = path.match(/\/documents\/conversations\/([^/]+)\/messages\/([^/]+)$/);
+          if (message) {
+            const [, conversationId, messageId] = message;
+            if (method === 'PATCH') {
+              ackWrites.push({ conversationId, messageId, fields: plain(JSON.parse(init.body).fields) });
+              return json(options.ack.messageWriteStatus ?? 200, {});
+            }
+            return json(options.ack.messages?.includes(messageId) ? 200 : 404, { fields: {} });
+          }
+          const thread = path.match(/\/documents\/conversations\/([^/?]+)$/)?.[1];
+          if (thread) {
+            if (method === 'PATCH') {
+              const search = new URL(url).searchParams;
+              conversations.push({ id: thread, paths: search.getAll('updateMask.fieldPaths'), fields: plain(JSON.parse(init.body).fields) });
+              return json(options.ack.threadWriteStatus ?? 200, {});
+            }
+            const status = options.ack.threadReadStatus ?? (options.ack.threads?.includes(thread) ? 200 : 404);
+            return json(status, { fields: {} });
+          }
+        }
+        const conversation = url.match(/\/documents\/conversations\/([^/?]+)/)?.[1];
+        if (conversation && method === 'PATCH') {
+          const fields = JSON.parse(init.body).fields as Record<string, { stringValue: string }>;
+          const search = new URL(url).searchParams;
+          const precondition = search.get('currentDocument.updateTime');
+          patches.push({
+            id: conversation,
+            paths: search.getAll('updateMask.fieldPaths'),
+            values: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.stringValue])),
+            ...(precondition ? { precondition } : {}),
+          });
+          return json(200, {});
+        }
+        if (conversation) {
+          const fixture = options.identity?.threads?.[conversation];
+          if (typeof fixture !== 'object') return json(typeof fixture === 'number' ? fixture : 404, { error: { status: 'NOT_FOUND' } });
+          return json(200, {
+            fields: Object.fromEntries(Object.entries(fixture).map(([k, v]) => [k, { stringValue: v }])),
+            updateTime: UPDATE_TIME,
+          });
+        }
+        const user = url.match(/\/documents\/users\/([^/?]+)$/)?.[1];
+        if (user) {
+          const fixture = options.identity?.names?.[user];
+          if (typeof fixture === 'number') return json(fixture, { error: { status: 'PERMISSION_DENIED' } });
+          const fields: Record<string, unknown> = fixture === undefined ? {} : { fullName: { stringValue: fixture } };
+          if (options.identity?.disabled) fields.disabled = { booleanValue: true };
+          return json(200, { fields });
+        }
         if (options.listStatus && options.listStatus !== 200) return json(options.listStatus, { error: { status: 'PERMISSION_DENIED' } });
         return json(200, {
           documents: (options.devices ?? [{ id: TOKEN, token: TOKEN }]).map(d => ({
             name: `projects/${PROJECT}/databases/(default)/documents/users/${UID}/devices/${d.id}`,
-            fields: { token: { stringValue: d.token }, platform: { stringValue: 'android' } },
+            fields: { token: { stringValue: d.token }, platform: { stringValue: d.platform ?? 'android' } },
           })),
         });
       }
@@ -110,10 +274,21 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
         const r = options.send?.(message.token) ?? { status: 200, body: { name: `projects/${PROJECT}/messages/1` } };
         return json(r.status, r.body);
       }
+      // Huawei OAuth client credentials
+      if (url.startsWith('https://oauth-login.cloud.huawei.com/oauth2/v3/token')) {
+        return json(200, { access_token: 'huawei-access-token', expires_in: 3600 });
+      }
+      // Huawei Push Kit send endpoint
+      if (url.startsWith('https://push-api.cloud.huawei.com/v1/')) {
+        const body = JSON.parse(init.body);
+        huaweiMessages.push(body);
+        const r = options.huaweiSend?.(body.token?.[0]) ?? { status: 200, body: { code: 200, msg: 'success' } };
+        return json(r.status, r.body);
+      }
       throw new Error(`unexpected fetch ${method} ${url}`);
     }),
   );
-  return { deleted, messages, tokenHeaders, jwksFetches: () => jwksFetches };
+  return { deleted, messages, huaweiMessages, tokenHeaders, patches, lookups, conversations, ackWrites, recountWrites, queries: () => queries, jwksFetches: () => jwksFetches };
 }
 
 /**
@@ -142,7 +317,15 @@ function inboxStream(query: any, fixture: Inbox = {}) {
 }
 
 function env(over: Partial<Env> = {}): Env {
-  return { PUSH_KV: new FakeKV(), FCM_PROJECT_ID: PROJECT, FCM_SERVICE_ACCOUNT_JSON: serviceAccount, ...over };
+  return {
+    PUSH_KV: new FakeKV(),
+    FCM_PROJECT_ID: PROJECT,
+    FCM_SERVICE_ACCOUNT_JSON: serviceAccount,
+    HUAWEI_APP_ID: 'test-huawei-app-id',
+    HUAWEI_APP_SECRET: 'test-huawei-app-secret',
+    ALLOWED_ORIGINS: '',
+    ...over,
+  };
 }
 
 /** The payload currently in flight, so the Firestore stubs can mimic the app's prior inbox write. */
@@ -154,6 +337,30 @@ async function post(body: unknown, over: Partial<Env> = {}, auth: string | null 
   if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
   else if (auth) headers.Authorization = auth;
   return worker.fetch(new Request('https://push.example/push', { method: 'POST', headers, body: JSON.stringify(body) }), env(over));
+}
+
+/** POST /identity in the same conventions as post(): null = the fixture token, '' = none. */
+async function identity(body: unknown, over: Partial<Env> = {}, auth: string | null = null) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
+  else if (auth) headers.Authorization = auth;
+  return worker.fetch(new Request('https://push.example/identity', { method: 'POST', headers, body: JSON.stringify(body) }), env(over));
+}
+
+/** POST /reservation-ack in the same conventions as post(): null = the fixture token, '' = none. */
+async function ack(body: unknown, over: Partial<Env> = {}, auth: string | null = null) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
+  else if (auth) headers.Authorization = auth;
+  return worker.fetch(new Request('https://push.example/reservation-ack', { method: 'POST', headers, body: JSON.stringify(body) }), env(over));
+}
+
+/** POST /recount-rating in the same conventions as post(): null = the fixture token, '' = none. */
+async function recount(body: unknown, over: Partial<Env> = {}, auth: string | null = null) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (auth === null) headers.Authorization = `Bearer ${await validToken()}`;
+  else if (auth) headers.Authorization = auth;
+  return worker.fetch(new Request('https://push.example/recount-rating', { method: 'POST', headers, body: JSON.stringify(body) }), env(over));
 }
 
 const push = { to: UID, kind: 'review', title: TITLE, body: BODY, link: LINK };
@@ -348,7 +555,7 @@ describe('POST /push inbox binding', () => {
     expect(kv.store.get(`push:${UID}`)).toBe('1'); // a real event spends quota
   });
 
-  it('400s and spends nothing when no inbox doc matches (no send, no quota burn)', async () => {
+  it('400s and spends nothing when no inbox doc matches (no send, no recipient quota burn)', async () => {
     const kv = new FakeKV();
     const { messages, deleted } = install({ inbox: 'empty' });
     const res = await post(push, { PUSH_KV: kv });
@@ -356,7 +563,9 @@ describe('POST /push inbox binding', () => {
     expect(await res.json()).toEqual({ error: 'bad_payload' });
     expect(messages).toEqual([]);
     expect(deleted).toEqual([]);
-    expect(kv.store.size).toBe(0);
+    // Only the caller's own attempt is billed; the recipient keeps all 20 slots.
+    expect([...kv.store.keys()]).toEqual(['push:from:caller-1']);
+    expect(kv.store.get(`push:${UID}`)).toBeUndefined();
   });
 
   it('400s on a kind, link or read mismatch', async () => {
@@ -367,7 +576,7 @@ describe('POST /push inbox binding', () => {
       expect(res.status, JSON.stringify(fixture)).toBe(400);
       expect(await res.json()).toEqual({ error: 'bad_payload' });
       expect(messages, JSON.stringify(fixture)).toEqual([]);
-      expect(kv.store.size, JSON.stringify(fixture)).toBe(0);
+      expect(kv.store.get(`push:${UID}`), JSON.stringify(fixture)).toBeUndefined(); // the recipient is untouched
     }
   });
 
@@ -379,7 +588,7 @@ describe('POST /push inbox binding', () => {
 
     expect(res.status).toBe(400);
     expect(messages).toEqual([]);
-    expect(kv.store.size).toBe(0);
+    expect(kv.store.get(`push:${UID}`)).toBeUndefined();
   });
 
   it('500s (never 400s) when the inbox check itself fails', async () => {
@@ -389,17 +598,31 @@ describe('POST /push inbox binding', () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'upstream' });
     expect(messages).toEqual([]);
-    expect(kv.store.size).toBe(0);
+    expect(kv.store.get(`push:${UID}`)).toBeUndefined();
   });
 
-  it('checks the inbox before the caps: a rejected event cannot exhaust the quota', async () => {
+  it('checks the inbox before the recipient cap: a rejected event cannot exhaust their allowance', async () => {
     const kv = new FakeKV();
     install({ inbox: 'empty' });
     for (let i = 0; i < 40; i++) expect((await post(push, { PUSH_KV: kv })).status).toBe(400);
-    expect(kv.store.size).toBe(0);
-    // The same quota still has all 20 slots for a real event.
+    expect(kv.store.get(`push:${UID}`)).toBeUndefined();
+    expect(kv.store.get('push:from:caller-1')).toBe('40'); // the junk pump is billed to the caller
+    // The same recipient still has all 20 slots for a real event.
     install();
     expect((await post(push, { PUSH_KV: kv })).status).toBe(200);
+    expect(kv.store.get(`push:${UID}`)).toBe('1');
+  });
+
+  it('refuses a spent caller before the inbox query, so a burned budget buys no Firestore reads', async () => {
+    const kv = new FakeKV();
+    kv.store.set('push:from:caller-1', '200');
+    const { queries } = install();
+
+    const res = await post(push, { PUSH_KV: kv });
+
+    expect(res.status).toBe(429);
+    expect(queries()).toBe(0);
+    expect(kv.store.has(`push:${UID}`)).toBe(false); // the recipient still has the slot
   });
 });
 
@@ -468,5 +691,556 @@ describe('POST /push payload limits', () => {
     const res = await post(push);
     expect(await res.json()).toEqual({ sent: 2, pruned: 0 });
     expect(messages.map(m => m.token)).toEqual(['token-a', 'token-b']);
+  });
+
+  it('sends to a Huawei device via the Huawei Push API', async () => {
+    const { huaweiMessages } = install({ devices: [{ id: 'h1', token: 'huawei-token-1', platform: 'huawei' }] });
+    const res = await post(push);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
+    expect(huaweiMessages).toHaveLength(1);
+    expect(huaweiMessages[0].token).toEqual(['huawei-token-1']);
+    expect(huaweiMessages[0].android.notification.title).toBe(TITLE);
+    expect(huaweiMessages[0].android.notification.body).toBe(BODY);
+    expect(huaweiMessages[0].android.data.kind).toBe('review');
+    expect(huaweiMessages[0].android.data.link).toBe(LINK);
+    expect(huaweiMessages[0].validate_only).toBe(false);
+  });
+
+  it('prunes Huawei dead tokens (invalid device token)', async () => {
+    const { huaweiMessages, deleted } = install({
+      devices: [{ id: 'dead-huawei', token: 'dead-huawei-token', platform: 'huawei' }],
+      huaweiSend: () => ({ status: 400, body: { code: '80100003', msg: 'invalid device token' } }),
+    });
+    const res = await post(push);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: 0, pruned: 1 });
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0]).toContain(`/users/${UID}/devices/dead-huawei`);
+  });
+
+  it('sends to both FCM and Huawei devices in the same batch', async () => {
+    const { messages, huaweiMessages } = install({
+      devices: [
+        { id: 'f1', token: 'fcm-token-1', platform: 'android' },
+        { id: 'h1', token: 'huawei-token-1', platform: 'huawei' },
+      ],
+    });
+    const res = await post(push);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: 2, pruned: 0 });
+    expect(messages).toHaveLength(1);
+    expect(huaweiMessages).toHaveLength(1);
+  });
+
+  it('sends via FCM when the Huawei secrets are unset (Huawei abandoned)', async () => {
+    const { messages, huaweiMessages } = install();
+    const res = await post(push, { HUAWEI_APP_ID: '', HUAWEI_APP_SECRET: '' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
+    expect(messages).toEqual([{ token: TOKEN, notification: { title: TITLE, body: BODY }, data: { kind: 'review', link: LINK }, android: { priority: 'high' } }]);
+    expect(huaweiMessages).toEqual([]);
+  });
+
+  it('skips huawei devices (no send, no prune) when the Huawei secrets are unset', async () => {
+    const { messages, huaweiMessages, deleted } = install({
+      devices: [
+        { id: 'f1', token: 'fcm-token-1', platform: 'android' },
+        { id: 'h1', token: 'huawei-token-1', platform: 'huawei' },
+      ],
+    });
+    const res = await post(push, { HUAWEI_APP_ID: '', HUAWEI_APP_SECRET: '' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
+    expect(messages.map(m => m.token)).toEqual(['fcm-token-1']);
+    expect(huaweiMessages).toEqual([]); // skipped, not failed, not pruned
+    expect(deleted).toEqual([]);
+  });
+});
+
+describe('POST /identity', () => {
+  const PHOTO = 'https://lh3.googleusercontent.com/a/fixture-avatar';
+  const THREAD = 'c1_r1'; // restaurantId must equal the token's sub, 'caller-1'
+  const happy: IdentityFixtures = {
+    threads: { [THREAD]: { customerId: 'c1', restaurantId: 'caller-1' } },
+    names: { c1: 'Ana' },
+    auth: { c1: PHOTO },
+  };
+
+  it('rejects a missing token with 401, before any lookup', async () => {
+    const { patches, lookups } = install({ identity: happy });
+    const res = await identity({ ids: [THREAD] }, {}, '');
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'unauthorized' });
+    expect(patches).toEqual([]);
+    expect(lookups).toEqual([]);
+  });
+
+  it('refuses a suspended caller with 403 before any thread read, spending no quota', async () => {
+    const kv = new FakeKV();
+    const { patches, lookups } = install({ identity: { ...happy, disabled: true } });
+
+    const res = await identity({ ids: [THREAD] }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'suspended' });
+    expect(patches).toEqual([]);
+    expect(lookups).toEqual([]);
+    expect(kv.store.size).toBe(0);
+  });
+
+  it('fails closed on a profile read that is neither OK nor 404: 500, no thread read, no write', async () => {
+    const kv = new FakeKV();
+    const { patches, lookups } = install({ identity: { ...happy, names: { c1: 'Ana', 'caller-1': 500 } } });
+
+    const res = await identity({ ids: [THREAD] }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'upstream' });
+    expect(patches).toEqual([]);
+    expect(lookups).toEqual([]);
+    expect(kv.store.size).toBe(0);
+  });
+
+  it('rejects anything that is not 1..20 well-formed ids with 400, spending no quota', async () => {
+    const kv = new FakeKV();
+    install({ identity: happy });
+    const bodies = [{}, { ids: [] }, { ids: Array.from({ length: 21 }, (_, i) => `t${i}`) }, { ids: ['a/b'] }, { ids: [42] }, { ids: 'c1_r1' }];
+    for (const body of bodies) {
+      const res = await identity(body, { PUSH_KV: kv });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json(), JSON.stringify(body)).toEqual({ error: 'bad_payload' });
+    }
+    expect(kv.store.size).toBe(0);
+  });
+
+  it('resolves the name from users/{uid} and the photo from the Auth record, PATCHing exactly what changed', async () => {
+    const { patches, lookups, tokenHeaders } = install({ identity: happy });
+    const kv = new FakeKV();
+
+    const res = await identity({ ids: [THREAD] }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ [THREAD]: { name: 'Ana', photo: PHOTO } });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull(); // no Origin sent: no header
+    expect(patches).toEqual([{ id: THREAD, paths: ['customerName', 'customerPhoto'], values: { customerName: 'Ana', customerPhoto: PHOTO }, precondition: UPDATE_TIME }]);
+    expect(lookups).toEqual(['c1']);
+    expect(kv.store.get('identity:from:caller-1')).toBe('1');
+    expect(tokenHeaders).toContain(`Bearer ${ACCESS}`);
+  });
+
+  it('sends no PATCH when the thread already carries the resolved values', async () => {
+    const { patches } = install({
+      identity: { ...happy, threads: { [THREAD]: { customerId: 'c1', restaurantId: 'caller-1', customerName: 'Ana', customerPhoto: PHOTO } } },
+    });
+
+    const res = await identity({ ids: [THREAD] });
+
+    expect(await res.json()).toEqual({ [THREAD]: { name: 'Ana', photo: PHOTO } });
+    expect(patches).toEqual([]);
+  });
+
+  it('keeps the stored photo and writes the name only when the Auth lookup fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const stored = 'https://lh6.googleusercontent.com/a/stored-avatar';
+    const { patches } = install({
+      identity: { ...happy, threads: { [THREAD]: { customerId: 'c1', restaurantId: 'caller-1', customerPhoto: stored } }, auth: { c1: 503 } },
+    });
+
+    const res = await identity({ ids: [THREAD] });
+
+    // Never a permanent '' over a transient failure; the stored photo survives
+    // and goes out in the response, and no customerPhoto path is in the mask.
+    expect(await res.json()).toEqual({ [THREAD]: { name: 'Ana', photo: stored } });
+    expect(patches).toEqual([{ id: THREAD, paths: ['customerName'], values: { customerName: 'Ana' }, precondition: UPDATE_TIME }]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = warn.mock.calls.flat().join(' ');
+    expect(logged).toContain('[identity] auth lookup failed');
+    expect(logged).toContain('auth_http_503');
+    expect(logged).not.toContain('c1');
+    expect(logged).not.toContain('Ana');
+  });
+
+  it('writes an empty string when the Auth photoUrl is outside the allowlist', async () => {
+    const { patches } = install({ identity: { ...happy, auth: { c1: 'https://evil.tld/pixel.gif' } } });
+
+    const res = await identity({ ids: [THREAD] });
+
+    expect(await res.json()).toEqual({ [THREAD]: { name: 'Ana', photo: '' } });
+    expect(patches).toEqual([{ id: THREAD, paths: ['customerName', 'customerPhoto'], values: { customerName: 'Ana', customerPhoto: '' }, precondition: UPDATE_TIME }]);
+  });
+
+  it("skips a thread that is not the caller's (or does not exist): no source read, no write, absent from the response", async () => {
+    let stubs = install({ identity: { ...happy, threads: { [THREAD]: { customerId: 'c1', restaurantId: 'someone-else' } } } });
+    let res = await identity({ ids: [THREAD] });
+    expect(await res.json()).toEqual({});
+    expect(stubs.patches).toEqual([]);
+    expect(stubs.lookups).toEqual([]); // authorisation first: the sources stay unread
+
+    stubs = install({ identity: { ...happy, threads: {} } });
+    res = await identity({ ids: [THREAD] });
+    expect(await res.json()).toEqual({});
+    expect(stubs.patches).toEqual([]);
+  });
+
+  it('caps the caller at 60/hr, without consuming more once spent', async () => {
+    const kv = new FakeKV();
+    kv.store.set('identity:from:caller-1', '60');
+    const { patches } = install({ identity: happy });
+
+    const res = await identity({ ids: [THREAD] }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+    expect(kv.store.get('identity:from:caller-1')).toBe('60');
+    expect(patches).toEqual([]);
+  });
+
+  it('dedupes ids and stops at the per-id budget instead of a mid-batch 429', async () => {
+    const kv = new FakeKV();
+    const { patches } = install({ identity: happy });
+
+    const res = await identity({ ids: [THREAD, THREAD, THREAD] }, { PUSH_KV: kv });
+
+    expect(await res.json()).toEqual({ [THREAD]: { name: 'Ana', photo: PHOTO } });
+    expect(patches).toHaveLength(1); // three copies of one thread: resolved once
+    expect(kv.store.get('identity:id:caller-1')).toBe('1');
+
+    kv.store.set('identity:id:caller-1', '600');
+    const capped = await identity({ ids: [THREAD] }, { PUSH_KV: kv });
+
+    expect(capped.status).toBe(200);
+    expect(await capped.json()).toEqual({}); // budget spent: 200 with what is resolved
+  });
+
+  it('echoes an allowed Origin and omits the header for anyone else, /push included', async () => {
+    install();
+    const preflight = await worker.fetch(new Request('https://push.example/identity', {
+      method: 'OPTIONS',
+      headers: { Origin: 'capacitor://localhost', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization, content-type' },
+    }), env());
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('capacitor://localhost');
+    expect(preflight.headers.get('access-control-allow-headers')).toBe('authorization, content-type');
+    expect(preflight.headers.get('access-control-allow-methods')).toBe('POST, OPTIONS');
+    expect(preflight.headers.get('access-control-max-age')).toBe('600');
+
+    // A stranger origin gets no header at all: the browser reads that as "not allowed".
+    const stranger = await worker.fetch(new Request('https://push.example/identity', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://app.example' },
+    }), env());
+    expect(stranger.headers.get('access-control-allow-origin')).toBeNull();
+
+    // Same policy on /push; a request with no Origin (the native app) carries no header either.
+    inflight = push;
+    const pushed = await worker.fetch(new Request('https://push.example/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await validToken()}`, Origin: 'http://localhost:4200' },
+      body: JSON.stringify(push),
+    }), env());
+    expect(pushed.headers.get('access-control-allow-origin')).toBe('http://localhost:4200');
+    expect((await post(push)).headers.get('access-control-allow-origin')).toBeNull();
+    const notFound = await worker.fetch(new Request('https://push.example/nope', { method: 'POST' }), env());
+    expect(notFound.status).toBe(404);
+    expect(notFound.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('POST /reservation-ack', () => {
+  const RESTAURANT = 'r1';
+  const RESERVATION = 'caller-1_1700000000000';
+  const GREETING = "Thank you for your reservation! We're happy you chose us — we'll confirm your table for 2 shortly.";
+  const booked = (over: Record<string, unknown> = {}) => ({ customerUid: 'caller-1', status: 'pending', partySize: 2, customerName: 'Ana', ...over });
+  const call = (over: Partial<Env> = {}) => ack({ restaurantId: RESTAURANT, reservationId: RESERVATION }, over);
+
+  it('greets in a missing thread: creates the client shape, writes the message, answers sent', async () => {
+    const { conversations, ackWrites } = install({ ack: { reservation: booked() } });
+    const kv = new FakeKV();
+
+    const res = await call({ PUSH_KV: kv });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: true });
+    // The whole conversation shape, participants included: exactly what
+    // getOrCreateConversation writes, so the customer's Messages list finds it.
+    expect(conversations).toEqual([{
+      id: 'caller-1_r1',
+      paths: ['customerId', 'restaurantId', 'participants', 'lastMessage', 'lastMessageAt', 'updatedAt', 'customerName'],
+      fields: {
+        customerId: 'caller-1',
+        restaurantId: 'r1',
+        participants: ['caller-1', 'r1'],
+        lastMessage: GREETING,
+        lastMessageAt: expect.any(String),
+        updatedAt: expect.any(String),
+        customerName: 'Ana',
+      },
+    }]);
+    expect(ackWrites).toEqual([{
+      conversationId: 'caller-1_r1',
+      messageId: RESERVATION,
+      fields: { text: GREETING, senderUid: 'r1', senderRole: 'restaurant', read: false, createdAt: expect.any(String) },
+    }]);
+    expect(kv.store.get('reservation-ack:from:caller-1')).toBe('1');
+  });
+
+  it('leaves customerName out when the reservation has none, and writes no customerPhoto', async () => {
+    const { conversations } = install({ ack: { reservation: booked({ customerName: '  ' }) } });
+
+    await call();
+
+    expect(conversations[0].paths).not.toContain('customerName');
+    expect(conversations[0].paths).not.toContain('customerPhoto');
+    expect(conversations[0].fields).not.toHaveProperty('customerPhoto');
+  });
+
+  it('updates an existing thread with a masked 3-field patch, never replacing the doc', async () => {
+    const { conversations, ackWrites } = install({ ack: { reservation: booked(), threads: ['caller-1_r1'] } });
+
+    const res = await call();
+
+    expect(await res.json()).toEqual({ sent: true });
+    expect(conversations).toEqual([{
+      id: 'caller-1_r1',
+      paths: ['lastMessage', 'lastMessageAt', 'updatedAt'],
+      fields: { lastMessage: GREETING, lastMessageAt: expect.any(String), updatedAt: expect.any(String) },
+    }]);
+    expect(ackWrites).toHaveLength(1);
+  });
+
+  it('drops the table clause outside 1..20, keeps it at the bounds', async () => {
+    const noClause = "Thank you for your reservation! We're happy you chose us — we'll confirm your table shortly.";
+    for (const partySize of [undefined, 0, 21, 2.5]) {
+      const { ackWrites } = install({ ack: { reservation: booked({ partySize }) } });
+      await call();
+      expect(ackWrites[0].fields.text, String(partySize)).toBe(noClause);
+    }
+    for (const partySize of [1, 20]) {
+      const { ackWrites } = install({ ack: { reservation: booked({ partySize }) } });
+      await call();
+      expect(ackWrites[0].fields.text, String(partySize)).toContain(`table for ${partySize} shortly.`);
+    }
+  });
+
+  it('skips a retry whose greeting is already in the thread: no rewrite, no read flip', async () => {
+    const { conversations, ackWrites } = install({ ack: { reservation: booked(), threads: ['caller-1_r1'], messages: [RESERVATION] } });
+
+    const res = await call();
+
+    expect(await res.json()).toEqual({ sent: false });
+    expect(conversations).toEqual([]);
+    expect(ackWrites).toEqual([]);
+  });
+
+  it("skips another customer's booking, a refused read and a declined/cancelled one: no write", async () => {
+    const cases: AckFixtures[] = [
+      { reservation: booked({ customerUid: 'someone-else' }) },
+      { reservation: 500 },
+      { reservation: booked({ status: 'declined' }) },
+      { reservation: booked({ status: 'cancelled' }) },
+    ];
+    for (const ackFixture of cases) {
+      const { conversations, ackWrites } = install({ ack: ackFixture });
+      const res = await call();
+      expect(await res.json(), JSON.stringify(ackFixture)).toEqual({ sent: false });
+      expect(conversations, JSON.stringify(ackFixture)).toEqual([]);
+      expect(ackWrites, JSON.stringify(ackFixture)).toEqual([]);
+    }
+  });
+
+  it('rejects a missing token with 401 and a malformed id with 400, spending nothing', async () => {
+    const kv = new FakeKV();
+    const { ackWrites } = install({ ack: { reservation: booked() } });
+
+    expect((await ack({ restaurantId: RESTAURANT, reservationId: RESERVATION }, { PUSH_KV: kv }, '')).status).toBe(401);
+    for (const body of [{}, { restaurantId: RESTAURANT }, { restaurantId: 'a/b', reservationId: RESERVATION }, { restaurantId: RESTAURANT, reservationId: 'x y' }, { restaurantId: 42, reservationId: RESERVATION }, { restaurantId: RESTAURANT, reservationId: 'r'.repeat(201) }]) {
+      const res = await ack(body, { PUSH_KV: kv });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json(), JSON.stringify(body)).toEqual({ error: 'bad_payload' });
+    }
+    expect(kv.store.size).toBe(0);
+    expect(ackWrites).toEqual([]);
+  });
+
+  it('refuses a suspended caller with 403 before any read, spending no quota', async () => {
+    const kv = new FakeKV();
+    const { ackWrites } = install({ identity: { disabled: true }, ack: { reservation: booked() } });
+
+    const res = await call({ PUSH_KV: kv });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'suspended' });
+    expect(kv.store.size).toBe(0);
+    expect(ackWrites).toEqual([]);
+  });
+
+  it('caps the caller at 120/hr without consuming more once spent, counting skipped attempts', async () => {
+    const kv = new FakeKV();
+    kv.store.set('reservation-ack:from:caller-1', '120');
+    const { conversations } = install({ ack: { reservation: booked() } });
+
+    const res = await call({ PUSH_KV: kv });
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+    expect(kv.store.get('reservation-ack:from:caller-1')).toBe('120');
+    expect(conversations).toEqual([]);
+  });
+
+  it('spends one quota unit before the ownership check: a skipped attempt counts', async () => {
+    const kv = new FakeKV();
+    install({ ack: { reservation: booked({ customerUid: 'someone-else' }) } });
+
+    const res = await call({ PUSH_KV: kv });
+
+    expect(await res.json()).toEqual({ sent: false });
+    expect(kv.store.get('reservation-ack:from:caller-1')).toBe('1');
+  });
+
+  it('fails the send without touching the conversation when the message write is refused (no preview of a missing message)', async () => {
+    const { conversations, ackWrites } = install({ ack: { reservation: booked(), messageWriteStatus: 500 } });
+
+    const res = await call();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: false });
+    expect(ackWrites).toHaveLength(1); // the attempt, refused by Firestore
+    expect(conversations).toEqual([]); // the summary never quoted it
+  });
+
+  it('ends sent:false when the summary write fails after the message landed (accepted residue: retry skips, preview stale)', async () => {
+    const { conversations, ackWrites } = install({ ack: { reservation: booked(), threads: ['caller-1_r1'], threadWriteStatus: 500 } });
+
+    const res = await call();
+
+    expect(await res.json()).toEqual({ sent: false });
+    expect(ackWrites).toHaveLength(1); // the message is stored under the idempotency key
+    expect(conversations).toHaveLength(1); // the summary PATCH was attempted and refused
+  });
+
+  it('treats a non-404 thread read refusal as failed: no summary write over a thread that exists', async () => {
+    const { conversations, ackWrites } = install({ ack: { reservation: booked(), threads: ['caller-1_r1'], threadReadStatus: 503 } });
+
+    const res = await call();
+
+    expect(await res.json()).toEqual({ sent: false });
+    expect(ackWrites).toHaveLength(1);
+    expect(conversations).toEqual([]); // never created or rewritten from a failed read
+  });
+
+  it('fails closed on a profile read that is neither OK nor 404: 500, no write', async () => {
+    const kv = new FakeKV();
+    const { conversations, ackWrites } = install({ identity: { names: { 'caller-1': 500 } }, ack: { reservation: booked() } });
+
+    const res = await call({ PUSH_KV: kv });
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'upstream' });
+    expect(kv.store.size).toBe(0);
+    expect(conversations).toEqual([]);
+    expect(ackWrites).toEqual([]);
+  });
+});
+
+describe('POST /recount-rating', () => {
+  const OWNER = 'caller-1'; // restaurants/{rid}: the doc id is the owner uid
+  const RID = 'r1';
+
+  it('recomputes the average for the owner and writes only the two aggregate fields', async () => {
+    const { recountWrites } = install({ recount: { ratings: [5, 4, 4] } });
+
+    const res = await recount({ restaurantId: OWNER });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ rating: 4.3, count: 3 });
+    expect(recountWrites).toEqual([{ id: OWNER, paths: ['rating', 'ratingCount'], fields: { rating: 4.3, ratingCount: 3 } }]);
+  });
+
+  it('accepts a non-owner who actually reviewed the listing', async () => {
+    const { recountWrites } = install({ recount: { ownStatus: 200, ratings: [2] } });
+
+    const res = await recount({ restaurantId: RID });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ rating: 2, count: 1 });
+    expect(recountWrites[0].id).toBe(RID);
+  });
+
+  it('refuses a caller with no review of the listing, before reading reviews or writing', async () => {
+    const { recountWrites, queries } = install({ recount: { ownStatus: 404, ratings: [5] } });
+
+    const res = await recount({ restaurantId: RID });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'forbidden' });
+    expect(queries()).toBe(0);
+    expect(recountWrites).toEqual([]);
+  });
+
+  it('404s a listing document that does not exist instead of creating a shell listing', async () => {
+    const { recountWrites } = install({ recount: { listingStatus: 404, ratings: [5] } });
+
+    const res = await recount({ restaurantId: RID });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_found' });
+    expect(recountWrites).toEqual([]);
+  });
+
+  it('ignores out-of-range ratings; an empty page writes 0/0', async () => {
+    const mixed = install({ recount: { ratings: [5, 0, 6, -1] } });
+    expect(await (await recount({ restaurantId: OWNER })).json()).toEqual({ rating: 5, count: 1 });
+    expect(mixed.recountWrites[0].fields).toEqual({ rating: 5, ratingCount: 1 });
+
+    const empty = install({ recount: { ratings: [] } });
+    expect(await (await recount({ restaurantId: OWNER })).json()).toEqual({ rating: 0, count: 0 });
+    expect(empty.recountWrites[0].fields).toEqual({ rating: 0, ratingCount: 0 });
+  });
+
+  it('rejects a missing token (401) and a malformed restaurantId (400), spending nothing', async () => {
+    const kv = new FakeKV();
+    const { recountWrites } = install({ recount: { ratings: [5] } });
+
+    expect((await recount({ restaurantId: OWNER }, { PUSH_KV: kv }, '')).status).toBe(401);
+    for (const body of [{}, { restaurantId: '' }, { restaurantId: 'a/b' }, { restaurantId: 'r'.repeat(129) }, { restaurantId: 42 }]) {
+      const res = await recount(body, { PUSH_KV: kv });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json(), JSON.stringify(body)).toEqual({ error: 'bad_payload' });
+    }
+    expect(kv.store.size).toBe(0);
+    expect(recountWrites).toEqual([]);
+  });
+
+  it('refuses a suspended caller with 403 before any read, spending no quota', async () => {
+    const kv = new FakeKV();
+    const { recountWrites } = install({ recount: { ratings: [5] }, identity: { disabled: true } });
+
+    const res = await recount({ restaurantId: OWNER }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'suspended' });
+    expect(kv.store.size).toBe(0);
+    expect(recountWrites).toEqual([]);
+  });
+
+  it('caps the caller at 60/hr without consuming more once spent', async () => {
+    const kv = new FakeKV();
+    kv.store.set('rating:from:caller-1', '60');
+    install({ recount: { ratings: [5] } });
+
+    const res = await recount({ restaurantId: OWNER }, { PUSH_KV: kv });
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+    expect(kv.store.get('rating:from:caller-1')).toBe('60');
+  });
+
+  it('500s when the review page or the aggregate write fails', async () => {
+    install({ recount: { ratings: 503 } });
+    expect((await recount({ restaurantId: OWNER })).status).toBe(500);
+
+    install({ recount: { ratings: [5], writeStatus: 500 } });
+    expect((await recount({ restaurantId: OWNER })).status).toBe(500);
   });
 });

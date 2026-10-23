@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  heartOutline, home, personCircleOutline,
+  calendarOutline, heartOutline, home, personCircleOutline,
   storefrontOutline,
 } from 'ionicons/icons';
 import { AuthService } from '../services/auth.service';
@@ -21,7 +21,7 @@ export class TabsPage {
 
   constructor() {
     addIcons({
-      heartOutline, home, personCircleOutline,
+      calendarOutline, heartOutline, home, personCircleOutline,
       storefrontOutline,
     });
   }

@@ -1,6 +1,6 @@
 ﻿import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonBackButton, IonIcon,
   IonButton, IonChip, IonTextarea, IonDatetime, IonInput,
@@ -8,7 +8,8 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  calendarOutline, callOutline, checkmarkCircle, closeOutline, fastFoodOutline, flagOutline,
+  calendarOutline, callOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline,
+  fastFoodOutline, flagOutline,
   happyOutline, heart, heartOutline, imageOutline, locationOutline, navigateOutline,
   pricetagOutline, restaurantOutline, shareOutline, sparklesOutline, star, starOutline,
   thumbsUpOutline, timeOutline,
@@ -25,6 +26,7 @@ import { LoaderComponent } from '../../components/loader/loader.component';
 import { EmptyComponent } from '../../components/empty/empty.component';
 import { RestaurantService } from '../../services/restaurant.service';
 import { ReservationService } from '../../services/reservation.service';
+import { MessageService } from '../../services/message.service';
 import { LocationService } from '../../services/location.service';
 import { UserDataService } from '../../services/user-data.service';
 import { AuthService } from '../../services/auth.service';
@@ -245,6 +247,16 @@ export class PlacePage implements OnInit {
     if (role) return role !== 'restaurant';
     return !this.auth.user();
   });
+  /**
+   * "Message owner" is for customers on someone else's listing: the messaging spec
+   * keeps restaurants from starting threads, and an owner's own page has nobody to
+   * message. The button renders inside the loaded-place branch, so isOwnListing()
+   * always has an id to compare when this is read.
+   */
+  readonly canMessage = computed(() =>
+    !!this.auth.user() && this.auth.role() !== 'restaurant' && !this.isOwnListing());
+  readonly messageBusy = signal(false);
+  readonly messageErr = signal('');
   readonly reviewMsg = signal('');
   readonly reviewErr = signal('');
   /**
@@ -461,8 +473,10 @@ export class PlacePage implements OnInit {
   readonly displayStars = computed(() => Math.round(this.displayRating()));
 
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private restaurants = inject(RestaurantService);
   private reservations = inject(ReservationService);
+  private messages = inject(MessageService);
   private analytics = inject(AnalyticsService);
   private loc = inject(LocationService);
   private userData = inject(UserDataService);
@@ -470,7 +484,7 @@ export class PlacePage implements OnInit {
   private photos = inject(PhotoService);
 
   constructor() {
-    addIcons({ calendarOutline, callOutline, checkmarkCircle, fastFoodOutline, flagOutline, happyOutline, heart, heartOutline, imageOutline, locationOutline, navigateOutline, pricetagOutline, restaurantOutline, shareOutline, sparklesOutline, star, starOutline, thumbsUpOutline, timeOutline, closeOutline });
+    addIcons({ calendarOutline, callOutline, chatbubbleEllipsesOutline, checkmarkCircle, fastFoodOutline, flagOutline, happyOutline, heart, heartOutline, imageOutline, locationOutline, navigateOutline, pricetagOutline, restaurantOutline, shareOutline, sparklesOutline, star, starOutline, thumbsUpOutline, timeOutline, closeOutline });
   }
   isFavorite() {
     const p = this.place();
@@ -511,6 +525,34 @@ export class PlacePage implements OnInit {
     try {
       await navigator.clipboard?.writeText(url ? `${text} — ${url}` : text);
     } catch { /* clipboard unavailable; nothing left to try */ }
+  }
+
+  // ---------- messaging ----------
+
+  /**
+   * Opens (or starts) the one thread with this restaurant's owner and goes straight
+   * to the chat. A refused create is reported here and the customer stays put, per
+   * the messaging spec — navigating would open a thread nobody can read.
+   */
+  async messageOwner(): Promise<void> {
+    const p = this.place();
+    if (!p || this.messageBusy()) return;
+    this.messageBusy.set(true);
+    this.messageErr.set('');
+    try {
+      const id = await this.messages.getOrCreateConversation(p.id);
+      // getOrCreateConversation reports a refusal in err() instead of throwing.
+      if (this.messages.err()) {
+        this.messageErr.set(this.messages.err());
+        return;
+      }
+      await this.router.navigate(['/tabs/messages', id]);
+    } catch {
+      // NOT_SIGNED_IN is the only throw left on that path.
+      this.messageErr.set('Could not start the conversation. Try again.');
+    } finally {
+      this.messageBusy.set(false);
+    }
   }
 
   // ---------- reviews ----------
@@ -619,6 +661,9 @@ export class PlacePage implements OnInit {
     const p = this.place();
     const user = this.auth.user();
     if (!p || !user) return;
+    // Two overlapping calls archive a revision and then race editCount; the loser
+    // gets permission-denied on a review that actually saved.
+    if (this.posting()) return;
     // Every review rule calls isEnabled(), which does get(users/{uid}). A missing
     // or unreadable profile doc makes that lookup error, and Firestore reports it
     // as permission-denied. Say so plainly instead of blaming the rules.
@@ -717,15 +762,18 @@ export class PlacePage implements OnInit {
     try {
       const [place, menu, pos, reviews] = await Promise.all([
         this.restaurants.getById(id),
-        this.restaurants.getMenu(id),
-        this.loc.getPosition(),
+        this.restaurants.getMenu(id).catch(e => {
+          console.warn('[place] could not read menu for', id, e);
+          return [] as MenuItem[];
+        }),
+        this.loc.getPosition().catch(() => null),
         reviewsRead,
       ]);
+      this.reviews.set(reviews.list);
+      this.reviewsLoadErr.set(reviews.error);
       if (place) {
-        place.distanceM = distanceMeters(pos, { lat: place.lat, lng: place.lng });
+        if (pos) place.distanceM = distanceMeters(pos, { lat: place.lat, lng: place.lng });
         this.place.set(place);
-        this.reviews.set(reviews.list);
-        this.reviewsLoadErr.set(reviews.error);
         void this.userData.recordView(place);
         void this.analytics.recordView(id);
         const map = new Map<string, MenuItem[]>();

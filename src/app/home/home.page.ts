@@ -3,21 +3,24 @@ import { Component, computed, ElementRef, inject, NgZone, signal, ViewChild } fr
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonSearchbar, IonLabel, IonSegment,
-  IonSegmentButton, IonButton, IonButtons, IonIcon, IonSelect, IonModal,
+  IonSegmentButton, IonButton, IonButtons, IonIcon, IonSelect, IonModal, IonRange,
   IonSelectOption, IonToggle, IonRefresher, IonRefresherContent, type RefresherEventDetail,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  beerOutline, cafeOutline, diceOutline, eggOutline, fastFoodOutline, fishOutline, flameOutline,
+  cafeOutline, chatbubbleEllipsesOutline, diceOutline, fastFoodOutline, fishOutline, flameOutline,
   heart, heartOutline, iceCreamOutline, layersOutline, leafOutline, listOutline, locate, mapOutline,
-  notificationsOutline, nutritionOutline, optionsOutline, pizzaOutline, restaurantOutline, searchOutline,
+  notificationsOutline, optionsOutline, pizzaOutline, restaurantOutline, searchOutline,
   sparklesOutline, star, starOutline, ticketOutline, timeOutline,
 } from 'ionicons/icons';
 import * as L from 'leaflet';
 
 import { Coords, CRAVING_ICON, CRAVINGS, MenuItem, Place } from '../models/place.model';
+import { FOOD_ICONS } from '../icons/food.icons';
+import { LoaderComponent } from '../components/loader/loader.component';
 import { LocationService } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
+import { AnalyticsService, OwnerStats } from '../services/analytics.service';
 import { AuthService } from '../services/auth.service';
 import { UserDataService } from '../services/user-data.service';
 import { NotificationService } from '../services/notification.service';
@@ -33,8 +36,8 @@ type ViewKey = 'map' | 'list';
   imports: [
     NgTemplateOutlet,
     IonHeader, IonToolbar, IonTitle, IonContent, IonSearchbar, IonLabel, IonSegment,
-    IonSegmentButton, IonButton, IonButtons, IonIcon, IonSelect, IonModal,
-    IonSelectOption, IonToggle, IonRefresher, IonRefresherContent,
+    IonSegmentButton, IonButton, IonButtons, IonIcon, IonSelect, IonModal, IonRange,
+    IonSelectOption, IonToggle, IonRefresher, IonRefresherContent, LoaderComponent,
   ],
 })
 export class HomePage {
@@ -63,6 +66,14 @@ export class HomePage {
   readonly activeCravings = signal<ReadonlySet<string>>(new Set());
   readonly maxPrice = signal(0); // 0 = any
   readonly maxDistance = signal(0); // metres, 0 = any
+  /** Marketplace radius stops (metres); index 0 = Any. */
+  readonly distStops = [0, 1000, 3000, 5000, 10000, 20000, 30000];
+  readonly distIndex = computed(() => {
+    const i = this.distStops.indexOf(this.maxDistance());
+    return i < 0 ? 0 : i;
+  });
+  readonly distLabel = computed(() =>
+    this.maxDistance() === 0 ? 'Any distance' : `Within ${this.maxDistance() / 1000} km`);
   readonly openOnly = signal(false);
   readonly sort = signal<SortKey>('distance');
   readonly view = signal<ViewKey>('map');
@@ -84,12 +95,33 @@ export class HomePage {
 
   private loc = inject(LocationService);
   private restaurants = inject(RestaurantService);
+  private analytics = inject(AnalyticsService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private zone = inject(NgZone);
 
   /** Owner-created promotions among the current results. */
   readonly promoted = computed(() => this.shown().filter(p => !!p.promo));
+
+  /** Discover shows an owner home when signed in as a restaurant. */
+  readonly isOwner = computed(() => this.auth.role() === 'restaurant');
+  /** The owner's own listing (docToPlace already resolves hours + manual close). */
+  readonly ownerPlace = signal<Place | null>(null);
+  readonly ownerStats = signal<OwnerStats | null>(null);
+  readonly ownerLoading = signal(false);
+  readonly ownerError = signal('');
+  /** Today is the last entry of the gap-filled views7 window. */
+  readonly ownerViewsToday = computed(() => {
+    const v = this.ownerStats()?.views7 ?? [];
+    return v.length ? v[v.length - 1].count : 0;
+  });
+  /** First incomplete profile check + the dashboard section that fixes it. */
+  readonly ownerTodo = computed<{ label: string; section: string } | null>(() => {
+    const c = this.ownerStats()?.completeness;
+    const item = c?.items.find(i => !i.done);
+    if (!c || c.done >= c.total || !item) return null;
+    return { label: item.label, section: this.sectionForLabel(item.label) };
+  });
 
   /** Home sections only make sense when nothing is filtered. */
   readonly sections = computed<{ title: string; icon: string; places: Place[] }[]>(() => {
@@ -120,10 +152,10 @@ export class HomePage {
   });
 
   constructor() {
-    addIcons({
-      beerOutline, cafeOutline, diceOutline, eggOutline, fastFoodOutline, fishOutline, flameOutline,
+    addIcons({ ...FOOD_ICONS,
+      cafeOutline, chatbubbleEllipsesOutline, diceOutline, fastFoodOutline, fishOutline, flameOutline,
       heart, heartOutline, iceCreamOutline, layersOutline, leafOutline, listOutline, locate, mapOutline,
-      notificationsOutline, nutritionOutline, optionsOutline, pizzaOutline, restaurantOutline, searchOutline,
+      notificationsOutline, optionsOutline, pizzaOutline, restaurantOutline, searchOutline,
       sparklesOutline, star, starOutline, ticketOutline, timeOutline,
     });
   }
@@ -135,7 +167,8 @@ export class HomePage {
     // First run for this account: send them through the welcome flow once.
     // When the profile failed to load the flag is unknown, so stay put instead
     // of trapping the user in a flow whose save cannot succeed either.
-    if (this.auth.user() && !this.userData.error() && !this.userData.preferences().onboarded && !this.welcomed) {
+    // Owners never enter the customer onboarding flow.
+    if (this.auth.user() && this.auth.role() !== 'restaurant' && !this.userData.error() && !this.userData.preferences().onboarded && !this.welcomed) {
       this.welcomed = true;
       await this.router.navigateByUrl('/welcome', { replaceUrl: true });
       return;
@@ -146,6 +179,9 @@ export class HomePage {
     // applied only when the user picks them here. Explicit search (?q=)
     // links still work via readQueryTerm below.
     this.readQueryTerm();
+
+    // Owners get their business panel + preview alongside the map.
+    if (this.isOwner()) void this.loadOwner();
 
     // Ionic caches the page DOM: if the map div was recreated, the old
     // Leaflet instance is bound to a detached node and must be rebuilt.
@@ -230,14 +266,16 @@ export class HomePage {
 
   private async refresh() {
     const center = this.center();
-    if (!center) return;
-    try {
-      this.allPlaces.set(await this.restaurants.getNearby(center, 10000));
-      this.error.set('');
-    } catch {
-      this.error.set('Could not load restaurants. Check your connection.');
+    if (center) {
+      try {
+        this.allPlaces.set(await this.restaurants.getNearby(center, 30000));
+        this.error.set('');
+      } catch {
+        this.error.set('Could not load restaurants. Check your connection.');
+      }
+      this.applyFilters();
     }
-    this.applyFilters();
+    if (this.isOwner()) void this.loadOwner();
   }
 
   onSearch(ev: any) {
@@ -287,8 +325,11 @@ export class HomePage {
     this.applyFilters();
   }
 
-  onDistance(ev: any) {
-    this.maxDistance.set(Number(ev.detail.value));
+  onRadiusInput(ev: any) {
+    const raw = ev?.detail?.value;
+    const n = Array.isArray(raw) ? raw[0] : Number(raw);
+    const idx = Math.min(this.distStops.length - 1, Math.max(0, Math.round(n || 0)));
+    this.maxDistance.set(this.distStops[idx]);
     this.applyFilters();
   }
 
@@ -381,6 +422,51 @@ export class HomePage {
 
   go(path: string) {
     this.router.navigateByUrl(path);
+  }
+
+  /** Owner listing + stats for the "Your business today" panel. No writes. */
+  private async loadOwner() {
+    const uid = this.auth.user()?.uid;
+    if (!uid) {
+      this.ownerError.set('Sign in to see your business.');
+      return;
+    }
+    if (this.ownerLoading()) return;
+    this.ownerLoading.set(true);
+    this.ownerError.set('');
+    try {
+      const place = await this.restaurants.getById(uid);
+      if (this.auth.user()?.uid !== uid) return; // signed out/switched mid-load
+      this.ownerPlace.set(place);
+      if (place) {
+        const menu = await this.restaurants.getMenu(uid).catch(() => [] as MenuItem[]);
+        const stats = await this.analytics.stats(uid, menu, place).catch(() => null);
+        if (this.auth.user()?.uid !== uid) return;
+        this.ownerStats.set(stats);
+      } else {
+        this.ownerStats.set(null);
+      }
+    } catch {
+      if (this.auth.user()?.uid === uid) {
+        this.ownerError.set('Could not load your business. Check your connection.');
+      }
+    } finally {
+      this.ownerLoading.set(false);
+    }
+  }
+
+  /** Completeness label → dashboard deep-link section ('' = admin-owned, no anchor). */
+  sectionForLabel(label: string): string {
+    if (label === 'At least 3 menu items') return 'section-menu';
+    if (label === 'Opening hours set') return 'section-hours';
+    if (label === 'A promotion running') return 'section-promotions';
+    if (label === 'Verified by Go2M') return '';
+    return 'section-details';
+  }
+
+  todoLink(): string {
+    const t = this.ownerTodo();
+    return t && t.section ? `/tabs/manage?section=${t.section}` : '/tabs/manage';
   }
 
   priceLabel(level: number) {

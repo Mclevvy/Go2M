@@ -7,7 +7,7 @@ import {
 import { addIcons } from 'ionicons';
 import { calendarOutline, heartOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
 
-import { MyReservationRef, Place, DishFavorite, ReservationStatus, canCancelReservation, reservationDocId, reservationSlotLabel, reservationStatusLabel } from '../../models/place.model';
+import { MyReservationRef, Place, DishFavorite, Reservation, ReservationStatus, canCancelReservation, reservationDocId, reservationSlotLabel, reservationStatusLabel } from '../../models/place.model';
 import { UserDataService } from '../../services/user-data.service';
 import { AuthService } from '../../services/auth.service';
 import { ReservationService } from '../../services/reservation.service';
@@ -43,6 +43,16 @@ export class SavedPage implements OnInit {
 
   /** The customer's bookings, earliest slot first. */
   readonly reservations = computed(() => this.userData.myReservations());
+
+  /**
+   * A restaurant account reads the other side of the same collection: the requests
+   * customers sent to it. A restaurant document id IS its owner's uid.
+   */
+  readonly ownerMode = computed(() => this.isOwner() && this.auth.role() === 'restaurant');
+  readonly ownerReservations = signal<Reservation[]>([]);
+  readonly bookingBusy = signal<string | null>(null);
+  readonly bookingMsg = signal('');
+  readonly bookingErr = signal('');
   readonly cancelTarget = signal<MyReservationRef | null>(null);
   readonly cancelMsg = signal('');
   readonly cancelErr = signal('');
@@ -91,6 +101,13 @@ export class SavedPage implements OnInit {
     // ?view=reservations while this tab is already in the stack.
     this.readViewParam();
     await this.userData.load();
+    await this.loadOwnerReservations();
+  }
+
+  /** A refused read already comes back as an empty list from the service. */
+  private async loadOwnerReservations(): Promise<void> {
+    if (!this.ownerMode()) return;
+    this.ownerReservations.set(await this.reservationSvc.getForRestaurant(this.auth.user()?.uid ?? ''));
   }
 
   private readViewParam() {
@@ -110,7 +127,47 @@ export class SavedPage implements OnInit {
     return reservationStatusLabel(status);
   }
 
-  slotLabel(r: MyReservationRef): string {
+  // ---- owner side: the requests customers sent to this restaurant ----
+
+  approveBooking(r: Reservation): Promise<void> {
+    return this.settleBooking(r, 'approved');
+  }
+
+  declineBooking(r: Reservation): Promise<void> {
+    return this.settleBooking(r, 'declined');
+  }
+
+  /**
+   * Owner decision on a request. Buttons only render on pending rows, and the guards
+   * make a double tap harmless: a late transition never overwrites a newer status,
+   * and the rules refuse it independently.
+   *
+   * "Remove" is not offered as a third button: there is no delete API, and on the one
+   * status that carries buttons (pending) a remove would be the decline write anyway.
+   */
+  private async settleBooking(r: Reservation, to: 'approved' | 'declined'): Promise<void> {
+    if (this.bookingBusy() === r.id || r.status !== 'pending') return;
+    this.bookingBusy.set(r.id);
+    this.bookingMsg.set('');
+    this.bookingErr.set('');
+    try {
+      const uid = this.auth.user()?.uid ?? '';
+      if (to === 'approved') await this.reservationSvc.approve(uid, r.id);
+      else await this.reservationSvc.decline(uid, r.id);
+      this.ownerReservations.update(list =>
+        list.map(x => (x.id === r.id ? { ...x, status: to, updatedAt: Date.now() } : x)),
+      );
+      this.bookingMsg.set(to === 'approved' ? 'Reservation approved.' : 'Reservation declined.');
+    } catch {
+      // The server owns the state machine; a refusal means the booking moved on, so
+      // the copy stays generic rather than naming a transition.
+      this.bookingErr.set('Could not update that reservation. It may already have changed.');
+    } finally {
+      this.bookingBusy.set(null);
+    }
+  }
+
+  slotLabel(r: { slotStart: number; partySize: number }): string {
     return reservationSlotLabel(r);
   }
 

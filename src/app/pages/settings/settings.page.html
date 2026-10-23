@@ -36,6 +36,7 @@
         </div>
 
         <ion-list lines="none">
+          @if (!isOwner()) {
           <ion-item>
             <ion-label>
               <h3>Personalization</h3>
@@ -45,6 +46,7 @@
               <ion-icon slot="end" name="chevron-forward-outline"></ion-icon>
             </ion-button>
           </ion-item>
+          }
           <ion-item>
             <ion-label>
               <h3>Notifications</h3>
@@ -151,8 +153,10 @@
 
         @if (usage(); as u) {
           <div class="grid">
+            @if (!isOwner()) {
             <div class="stat"><strong>{{ u['favorites'] }}</strong><span>saved places</span></div>
             <div class="stat"><strong>{{ u['dishFavorites'] ?? 0 }}</strong><span>saved dishes</span></div>
+            }
             <div class="stat"><strong>{{ u['history'] }}</strong><span>recently viewed</span></div>
             <div class="stat"><strong>{{ u['searches'] }}</strong><span>searches</span></div>
             <div class="stat"><strong>{{ u['notifications'] }}</strong><span>notifications</span></div>
@@ -162,17 +166,19 @@
         <h2>Delete individual data</h2>
         <ion-list lines="none">
           <ion-item>
-            <ion-label><h3>Recently viewed</h3><p>Keeps your saved places</p></ion-label>
+            <ion-label><h3>Recently viewed</h3><p>Restaurants you opened</p></ion-label>
             <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="clear('history')">Clear</ion-button>
           </ion-item>
           <ion-item>
-            <ion-label><h3>Search history</h3><p>Keeps your saved places</p></ion-label>
+            <ion-label><h3>Search history</h3><p>Terms you searched for</p></ion-label>
             <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="clear('searches')">Clear</ion-button>
           </ion-item>
+          @if (!isOwner()) {
           <ion-item>
             <ion-label><h3>Saved places</h3><p>Favourites and saved dishes you hearted</p></ion-label>
             <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="clear('favorites')">Clear</ion-button>
           </ion-item>
+          }
         </ion-list>
 
         <ion-button expand="block" color="danger" fill="outline" [disabled]="busy()" (click)="clear('all')">
@@ -211,7 +217,7 @@
           @for (f of faq; track f.q) {
             <ion-accordion>
               <ion-item slot="header"><ion-label class="ion-text-wrap">{{ f.q }}</ion-label></ion-item>
-              <p class="answer">{{ f.a }}</p>
+              <p class="answer" slot="content">{{ f.a }}</p>
             </ion-accordion>
           }
         </ion-accordion-group>
@@ -235,7 +241,7 @@
         <ion-accordion-group>
           <ion-accordion>
             <ion-item slot="header"><ion-label>Privacy policy</ion-label></ion-item>
-            <p class="answer">
+            <p class="answer" slot="content">
               Go2M stores your email address, display name, saved places, recently viewed
               restaurants and search terms so the app can personalise results. We use your
               approximate location only to sort restaurants by distance, and we do not sell or
@@ -247,7 +253,7 @@
           </ion-accordion>
           <ion-accordion>
             <ion-item slot="header"><ion-label>Terms of use</ion-label></ion-item>
-            <p class="answer">
+            <p class="answer" slot="content">
               Listings and menu items are submitted by restaurant owners, so details and prices
               may be out of date. Reviews must describe a real visit; fake or abusive reviews are
               removed by moderators. Report anything wrong and an admin will review it. Go2M is a
@@ -256,7 +262,7 @@
           </ion-accordion>
           <ion-accordion>
             <ion-item slot="header"><ion-label>Data retention and deletion</ion-label></ion-item>
-            <p class="answer">
+            <p class="answer" slot="content">
               Your saved places, recently viewed restaurants, searches and notifications are kept
               while your account exists so the app can personalise results. Clearing an item in
               Privacy &amp; data removes it immediately. Deleting your account removes your profile
@@ -266,7 +272,7 @@
           </ion-accordion>
           <ion-accordion>
             <ion-item slot="header"><ion-label>Owner content responsibility</ion-label></ion-item>
-            <p class="answer">
+            <p class="answer" slot="content">
               By publishing a listing you confirm its name, address, hours, prices and photos are
               accurate and that you own the rights to every image you upload. Admins may hide or
               remove listings with false details, copied photos, or prohibited content. Repeat
@@ -275,7 +281,7 @@
           </ion-accordion>
           <ion-accordion>
             <ion-item slot="header"><ion-label>Photos and storage</ion-label></ion-item>
-            <p class="answer">
+            <p class="answer" slot="content">
               Listing and menu photos are stored on Supabase and served through public links so
               customers can see them on Discover. Do not upload private documents: anything you
               attach to a listing or menu item is visible to anyone with its link.
@@ -283,7 +289,7 @@
           </ion-accordion>
           <ion-accordion>
             <ion-item slot="header"><ion-label>About Go2M</ion-label></ion-item>
-            <p class="answer">
+            <p class="answer" slot="content">
               Go2M Culinary Location helps you find restaurants and street food near you using
               what you actually want to eat, your budget and how far you are willing to walk.
               Built with Ionic, Angular and Firebase.

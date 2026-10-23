@@ -34,6 +34,9 @@ export const guestGuard: CanActivateFn = async () => {
   const router = inject(Router);
   await auth.whenReady();
   if (!auth.user()) return true;
+  // The only "finish setting up" card lives on /login, so a signed-in account
+  // whose users/{uid} write never landed must be allowed back to it.
+  if (auth.needsProfile()) return true;
   if (auth.role() === 'restaurant') return router.createUrlTree(['/tabs/manage']);
   if (auth.role() === 'admin') return router.createUrlTree(['/admin']);
   return router.createUrlTree(['/tabs/discover']);

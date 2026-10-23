@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query,
   serverTimestamp, setDoc, updateDoc, writeBatch,
@@ -35,6 +35,19 @@ export class UserDataService {
 
   private auth = inject(AuthService);
   private analytics = inject(AnalyticsService);
+  /** Last uid whose data this service holds; a change means the old data is not ours. */
+  private sessionUid: string | null = null;
+
+  constructor() {
+    // Sign-out/account-switch must not leave the previous person's saved places,
+    // history or preferences in memory for the next account on a shared device.
+    effect(() => {
+      const uid = this.auth.user()?.uid ?? null;
+      if (uid === this.sessionUid) return;
+      this.sessionUid = uid;
+      this.reset();
+    });
+  }
 
   private get uid(): string | null {
     return this.auth.user()?.uid ?? null;
@@ -339,7 +352,9 @@ export class UserDataService {
     if (!uid) return false;
     this.preferences.set(prefs);
     try {
-      await updateDoc(doc(db, 'users', uid), { preferences: prefs });
+      // merge: the onboarding wizard can run before users/{uid} exists, and an
+      // updateDoc there fails with not-found and traps the user in the wizard.
+      await setDoc(doc(db, 'users', uid), { preferences: prefs }, { merge: true });
       this.error.set('');
       return true;
     } catch (e) {

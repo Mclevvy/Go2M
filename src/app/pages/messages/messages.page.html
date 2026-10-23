@@ -1,0 +1,39 @@
+<ion-header class="brand-bar">
+  <ion-toolbar>
+    <ion-title>Messages</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (messageService.err()) {
+    <p class="error" role="alert">{{ messageService.err() }}</p>
+  }
+
+  @if (messageService.loading() && messageService.conversations().length === 0) {
+    <app-loader message="Loading your messages…" />
+  } @else if (messageService.conversations().length === 0) {
+    <app-empty message="No conversations yet."
+               detail="Open a restaurant page and tap Message." />
+  } @else {
+    <ion-list class="threads">
+      @for (c of messageService.conversations(); track c.id) {
+        <ion-item button detail (click)="open(c)">
+          <div slot="start" class="avatar-tile" aria-hidden="true">
+            @if (avatarOf(c); as photo) {
+              <img [src]="photo" alt="" loading="lazy" referrerpolicy="no-referrer" />
+            } @else {
+              <span>{{ initialOf(nameOf(c)) }}</span>
+            }
+          </div>
+          <ion-label>
+            <h2>{{ nameOf(c) }}</h2>
+            <p>{{ c.lastMessage }}</p>
+          </ion-label>
+          <ion-note slot="end">{{ ago(c.lastMessageAt) }}</ion-note>
+        </ion-item>
+      }
+    </ion-list>
+  }
+
+  <div class="tab-bottom-spacer" aria-hidden="true"></div>
+</ion-content>

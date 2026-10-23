@@ -4,7 +4,12 @@ import { Injector } from '@angular/core';
 // In-memory Firestore in the reservation.service.spec.ts style: paths are
 // strings, doc() with one arg mints an auto id (the notify() call shape), and
 // setDoc records its turn so the inbox-before-push order is provable.
-const fs = vi.hoisted(() => ({ store: new Map<string, any>(), seq: 0, events: [] as string[], failSet: false }));
+const fs = vi.hoisted(() => ({
+  store: new Map<string, any>(), seq: 0, events: [] as string[], failSet: false,
+  // messageSenderNames()'s read path: what getDocs serves, and any where()
+  // clauses it was asked for (the method must filter kind in JS, not in the query).
+  docs: [] as { id: string; data: () => any }[], failGet: false, gets: 0, wheres: [] as string[],
+}));
 
 // Hybrid Firestore mock: the real SDK underneath (so ../firebase keeps a real
 // db instead of caching a fake one that would poison specs using the real
@@ -18,8 +23,15 @@ vi.mock('firebase/firestore', async importOriginal => {
     query: (c: string) => c,
     orderBy: () => ({}),
     limit: () => ({}),
-    where: () => ({}),
-    getDocs: async () => ({ docs: [] }),
+    where: (field: string, op: string, value: unknown) => {
+      fs.wheres.push(`${field} ${op} ${value}`);
+      return {};
+    },
+    getDocs: async () => {
+      fs.gets++;
+      if (fs.failGet) throw Object.assign(new Error('read denied'), { code: 'permission-denied' });
+      return { docs: fs.docs };
+    },
     serverTimestamp: () => 1,
     setDoc: async (path: string, data: any) => {
       if (fs.failSet) throw Object.assign(new Error(`write denied at ${path}`), { code: 'permission-denied' });
@@ -37,7 +49,7 @@ vi.mock('firebase/firestore', async importOriginal => {
 const WORKER_URL = 'https://push.example';
 
 const authFake = {
-  user: () => ({ uid: 'sender-1' }),
+  user: vi.fn((): { uid: string } | null => ({ uid: 'sender-1' })),
   getIdToken: vi.fn(async () => 'id-token-1'),
 };
 const pushFake = { bellOnly: vi.fn(() => false) };
@@ -55,27 +67,27 @@ function pushWarns(warn: ReturnType<typeof vi.spyOn>) {
 // after notify() resolves. One macrotask drains every pending microtask.
 const flush = () => new Promise<void>(r => setTimeout(r, 0));
 
-describe('NotificationService.push', () => {
-  // `ng test` shares the module registry across specs in a worker, so (like
-  // push.service.spec.ts) reset it and import the service fresh per test. DI
-  // goes through a throwaway Injector.create instead of the global TestBed,
-  // so no testing-module state can leak into other files.
-  async function newService() {
-    const [{ NotificationService }, { AuthService }, { PushService }] = await Promise.all([
-      import('./notification.service'),
-      import('./auth.service'),
-      import('./push.service'),
-    ]);
-    const injector = Injector.create({
-      providers: [
-        { provide: NotificationService, useClass: NotificationService },
-        { provide: AuthService, useValue: authFake },
-        { provide: PushService, useValue: pushFake },
-      ],
-    });
-    return injector.get(NotificationService);
-  }
+// `ng test` shares the module registry across specs in a worker, so (like
+// push.service.spec.ts) reset it and import the service fresh per test. DI
+// goes through a throwaway Injector.create instead of the global TestBed,
+// so no testing-module state can leak into other files.
+async function newService() {
+  const [{ NotificationService }, { AuthService }, { PushService }] = await Promise.all([
+    import('./notification.service'),
+    import('./auth.service'),
+    import('./push.service'),
+  ]);
+  const injector = Injector.create({
+    providers: [
+      { provide: NotificationService, useClass: NotificationService },
+      { provide: AuthService, useValue: authFake },
+      { provide: PushService, useValue: pushFake },
+    ],
+  });
+  return injector.get(NotificationService);
+}
 
+describe('NotificationService.push', () => {
   async function setWorkerUrl(url: string) {
     const mod = await import('../../environments/environment');
     mod.environment.pushWorkerUrl = url;
@@ -87,6 +99,8 @@ describe('NotificationService.push', () => {
     fs.seq = 0;
     fs.events.length = 0;
     fs.failSet = false;
+    authFake.user.mockReset();
+    authFake.user.mockReturnValue({ uid: 'sender-1' });
     authFake.getIdToken.mockReset();
     authFake.getIdToken.mockResolvedValue('id-token-1');
     pushFake.bellOnly.mockReset();
@@ -212,5 +226,85 @@ describe('NotificationService.push', () => {
     const sent = fetchMock.mock.calls.map(c => JSON.parse((c[1] as any).body).kind).sort();
     expect(sent).toEqual([...kinds].sort());
     expect(inboxDocs('u2').length).toBe(kinds.length);
+  });
+});
+
+describe('NotificationService.messageSenderNames', () => {
+  const LINK = '/tabs/messages/customer-1_restaurant-1';
+  const LINK2 = '/tabs/messages/customer-2_restaurant-1';
+
+  function notif(id: string, kind: string, title: string, createdAt: number, link?: string) {
+    return { id, data: () => ({ kind, title, body: 'b', link, read: true, createdAt }) };
+  }
+
+  beforeEach(() => {
+    vi.resetModules();
+    fs.docs = [];
+    fs.failGet = false;
+    fs.gets = 0;
+    fs.wheres.length = 0;
+    authFake.user.mockReset();
+    authFake.user.mockReturnValue({ uid: 'sender-1' });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('maps each message link to its sender name', async () => {
+    fs.docs = [
+      notif('n1', 'message', 'New message from Alice', 200, LINK),
+      notif('n2', 'message', 'New message from Bob', 100, LINK2),
+    ];
+
+    await expect((await newService()).messageSenderNames()).resolves.toEqual({
+      [LINK]: 'Alice',
+      [LINK2]: 'Bob',
+    });
+    expect(fs.gets).toBe(1);
+    // Exactly one query, never a where(): kind == 'message' + orderBy would need
+    // a composite index, so the kind filter lives in JS.
+    expect(fs.wheres).toEqual([]);
+  });
+
+  it('keeps the newest name when the same link appears twice', async () => {
+    // Newest-first order: the first entry seen for a link must win even when the
+    // same link shows up again further down the limit.
+    fs.docs = [
+      notif('n1', 'message', 'New message from New-name', 300, LINK),
+      notif('n2', 'message', 'New message from Old-name', 100, LINK),
+    ];
+
+    await expect((await newService()).messageSenderNames()).resolves.toEqual({ [LINK]: 'New-name' });
+  });
+
+  it('skips other kinds, titles without the prefix and notifications with no link', async () => {
+    fs.docs = [
+      notif('n1', 'message', 'New message from Alice', 200, LINK),
+      // A newer 'review' carrying the prefix must not leak out of the box.
+      notif('n2', 'review', 'New message from Mallory', 190, LINK2),
+      // Prefix missing: no name is recoverable.
+      notif('n3', 'message', 'Booking confirmed', 180, LINK2),
+      // No link at all: skipped rather than keyed under undefined.
+      { id: 'n4', data: () => ({ kind: 'message', title: 'New message from No-link', body: 'b', read: true, createdAt: 170 }) },
+    ];
+
+    await expect((await newService()).messageSenderNames()).resolves.toEqual({ [LINK]: 'Alice' });
+  });
+
+  it('returns {} without a query when there is no signed-in user', async () => {
+    authFake.user.mockReturnValue(null);
+    const svc = await newService();
+
+    await expect(svc.messageSenderNames()).resolves.toEqual({});
+    expect(fs.gets).toBe(0);
+  });
+
+  it('returns {} and warns with the code when the query is refused', async () => {
+    fs.failGet = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect((await newService()).messageSenderNames()).resolves.toEqual({});
+    expect(warn).toHaveBeenCalledWith('[notifications] sender names lookup failed', 'permission-denied');
   });
 });

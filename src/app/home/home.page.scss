@@ -36,9 +36,22 @@
     }
   }
 
-  .bell {
+  // Bell and Messages share one box so they stay optically identical at every
+  // width; min-height must be a real property — ion-button's icon-only
+  // min-height is a clamp() the --min-height var cannot reach.
+  .bell,
+  .msg-btn {
     position: relative;
+    margin: 0;
     --color: var(--ion-color-dark);
+    min-height: 44px;
+  }
+
+  // Icon-only padding is 0 in MD, so the gap is set here: 10px to the bell,
+  // 6px + the avatar button's own 4px = 10px on the other side.
+  .msg-btn {
+    --padding-start: 10px;
+    --padding-end: 6px;
   }
 
   .bell-dot {
@@ -293,6 +306,39 @@
     --background: var(--ion-card-background, #fff);
   }
 
+  .dist-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin: 20px 0 4px;
+
+    .sheet-label {
+      margin: 0;
+    }
+  }
+
+  .dist-value {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--ion-color-primary);
+  }
+
+  ion-range {
+    min-height: 44px;
+    --knob-size: 28px;
+    --bar-height: 6px;
+  }
+
+  .dist-caps {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ion-color-dark);
+  }
+
   .sheet-select {
     width: 100%;
     background: var(--ion-card-background, #fff);
@@ -354,6 +400,18 @@
 
 .view-toggle {
   min-width: 150px;
+
+  ion-segment-button {
+    min-height: 44px;
+  }
+
+  ion-icon {
+    font-size: 19px;
+  }
+
+  ion-label {
+    font-size: 12px;
+  }
 }
 
 .map-container {
@@ -640,14 +698,6 @@
   line-height: 1.6;
 }
 
-.loading-cap {
-  text-align: center;
-  color: var(--ion-color-medium);
-  font-size: 13px;
-  font-weight: 600;
-  margin: 4px 0 12px;
-}
-
 .skeleton-card {
   background: var(--ion-card-background, #fff);
   border-radius: 16px;
@@ -677,6 +727,127 @@
 
 .hidden {
   display: none !important;
+}
+
+/* ---------- Owner home (restaurant role only) ---------- */
+.owner-section,
+.preview-section {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 14px 16px 0;
+}
+
+.preview-section .section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+}
+
+.owner-panel {
+  background: var(--ion-card-background, #fff);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(43, 33, 24, 0.08);
+  padding: 16px;
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--ion-color-primary);
+  }
+}
+
+.owner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 0;
+  }
+}
+
+.owner-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+
+  &.open {
+    background: rgba(45, 211, 111, 0.95);
+  }
+}
+
+.owner-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.owner-kpi {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--ion-color-light);
+
+  strong {
+    font-size: 1.3rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  span {
+    font-size: 11px;
+    color: var(--ion-color-medium);
+  }
+
+  .star-gold {
+    font-size: 1.1rem;
+    color: var(--ion-color-tertiary, #FFC300);
+  }
+}
+
+.owner-todo {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--ion-color-medium);
+
+  .todo-link {
+    min-height: 44px;
+    font-weight: 700;
+  }
+}
+
+.owner-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+
+  ion-button {
+    margin: 0;
+    min-height: 44px;
+    --border-radius: 12px;
+  }
+}
+
+.preview-tag {
+  background: var(--ion-color-tertiary, #FFC300);
+  color: #3a2b00;
 }
 
 /* ---------- Dark mode ---------- */
@@ -709,7 +880,6 @@
 :host-context(.ion-palette-dark) .owner-panel {
   background: var(--ion-color-light-tint);
 }
-
 
 /* ---------- Responsive ---------- */
 /*
@@ -746,5 +916,97 @@
     .skeleton-card {
       height: 100%;
     }
+  }
+}
+
+/* ---------- Laptop / wide ---------- */
+// Landscape tablets showed a sparse 720px column: widen the shared Discover
+// caps so three cards fit, drop the image band to keep card proportion, and
+// let the craving strip settle on item edges instead of mid-word cutoffs.
+// Phone (<=768px) is untouched: everything here sits inside this query.
+@media (min-width: 1024px) {
+  .promo-section,
+  .categories-section,
+  .map-section,
+  .popular-section,
+  .owner-section,
+  .preview-section {
+    max-width: 960px;
+  }
+
+  .restaurant-list {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: 960px;
+  }
+
+  .restaurant-card .card-image {
+    height: 140px;
+  }
+
+  .category-carousel {
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 16px;
+  }
+
+  .category-carousel .category-item {
+    scroll-snap-align: start;
+  }
+
+  .restaurant-card .card-image .initial-cover-wrap span {
+    font-size: 51px;
+  }
+
+  .header-brand .brand-name {
+    font-size: 20px;
+  }
+
+  .category-item .category-icon ion-icon {
+    font-size: 26px;
+  }
+
+  .promo-card .promo-icon ion-icon {
+    font-size: 24px;
+  }
+
+  .restaurant-card .card-info {
+    padding: 14px;
+  }
+}
+
+/* ---------- Phone ---------- */
+// Phone-only density trim: every rule reuses a base selector above.
+@media (max-width: 767.98px) {
+  .header-brand .brand-logo {
+    width: 34px;
+    height: 34px;
+  }
+
+  .header-brand .brand-name {
+    font-size: 20px;
+  }
+
+  .category-item .category-icon {
+    width: 54px;
+    height: 54px;
+  }
+
+  .category-item .category-icon ion-icon {
+    font-size: 25px;
+  }
+
+  .promo-section .section-header h2,
+  .popular-section .section-header h2,
+  .map-section .section-header h2,
+  .preview-section .section-header h2 {
+    font-size: 16px;
+  }
+
+  .map-container {
+    height: 32vh;
+    min-height: 230px;
+  }
+
+  .restaurant-card .card-image {
+    height: 144px;
   }
 }
