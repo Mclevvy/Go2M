@@ -86,7 +86,7 @@ npx cap sync android
 
 Open `android/` in Android Studio (Capacitor app id `com.go2m.app`; webDir `www`).
 
-Known repo issue: most of `android/` is currently untracked in git — a fresh clone has no usable Android project until those files are committed.
+The Android project is committed. A machine still needs its own `android/app/google-services.json` (gitignored) before it can build an APK.
 
 ## Tests
 
@@ -95,10 +95,17 @@ Two separate pipelines:
 - Angular app specs: `src/**/*.spec.ts` via `ng test` (vitest, `src/test-setup.ts`).
 - Worker suite: `workers/push/src/index.test.ts` via `npx vitest run` from `workers/push/`, with its own `vitest.config.ts`.
 
+## Deploy status
+
+Rules, indexes and the Worker are live for `go2m-71c83`; the Worker is at
+`https://go2m-push.fermanotifier2026.workers.dev`. The 50 seeded owner accounts
+have unique passwords kept in the gitignored `scripts/seed-restaurants.credentials.json`
+(copy them into a password manager; the console can reset any of them).
+
 ## Pre-launch checklist
 
-- [ ] Firestore rules + indexes not yet deployed (`firebase deploy --only firestore:rules,firestore:indexes`).
-- [ ] Worker `/recount-rating` not yet deployed.
-- [ ] Notifications of kind `reservation` now require a `reservationId` field — older installed APKs will not produce them.
-- [ ] 50 seeded restaurant accounts still share a known password; must be rotated or disabled in the Firebase console.
-- [ ] Untracked source files must be committed (`git add -A src android scripts docs`) or a fresh clone will not build.
+- [x] Firestore rules + indexes deployed.
+- [x] Worker deployed, all four routes return 401 without a token.
+- [x] 50 seeded restaurant accounts rotated to unique passwords.
+- [x] All source files committed; a fresh clone builds.
+- [ ] Notifications of kind `reservation` now require a `reservationId` — installs older than this release will not produce them. Rebuild and release the app so installs update.
