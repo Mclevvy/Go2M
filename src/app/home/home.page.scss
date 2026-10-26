@@ -1,6 +1,8 @@
 /*
- * Home / Discover — "Poster": white sheet, ink type, hairlines instead of
- * shadows, 2px radii. Type does the hierarchy; photography is the only colour.
+ * Home / Discover — "Shelves": Airbnb photography on Spotify shelves.
+ * One template, two themes: light = day shelves, dark = night shelves.
+ * Theme switching happens only through .ion-palette-dark (on :root), and only
+ * tokens come from variables.scss — no dark branch in the component.
  */
 
 /* ---------- Header ---------- */
@@ -55,16 +57,17 @@
 
   .bell-dot {
     position: absolute;
-    top: 2px;
-    right: 2px;
+    top: 3px;
+    right: 3px;
     min-width: 16px;
     padding: 0 4px;
-    border-radius: var(--go2m-radius);
-    background: var(--go2m-text);
-    color: var(--go2m-surface);
+    border: 2px solid var(--go2m-surface);
+    border-radius: 50%;
+    background: var(--go2m-red-solid);
+    color: #fff;
     font-size: 10px;
     font-weight: 800;
-    line-height: 16px;
+    line-height: 12px;
     text-align: center;
   }
 
@@ -96,33 +99,29 @@
   }
 }
 
-/* One underlined search row: flat field + square filter control. */
+/* Search pill + red filter circle. The whole field is the search target. */
 .search-toolbar {
   --background: var(--go2m-surface);
-  --min-height: 46px;
+  --min-height: 52px;
   padding: 0 var(--go2m-gutter) 8px;
 }
 
 .search-wrap {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 
   .main-search {
     flex: 1;
     min-width: 0;
+    height: 44px;
     padding: 0;
-    --background: transparent;
-    --box-shadow: none;
-    --border-radius: 0;
+    --background: #fff;
+    --border-radius: 22px;
+    --box-shadow: 0 0 0 1px #ddd, var(--go2m-shadow-1);
     --color: var(--go2m-text);
     --placeholder-color: var(--go2m-text-muted);
     --icon-color: var(--go2m-text-muted);
-    border-bottom: 1px solid var(--go2m-text);
-
-    &:focus-within {
-      border-bottom-color: var(--ion-color-primary);
-    }
   }
 
   .filter-btn {
@@ -131,13 +130,13 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     padding: 0;
-    border: 1px solid var(--go2m-hairline);
-    border-radius: var(--go2m-radius);
-    background: var(--go2m-surface);
-    color: var(--go2m-text);
+    border: 0;
+    border-radius: 50%;
+    background: var(--ion-color-primary);
+    color: #fff;
     cursor: pointer;
 
     ion-icon {
@@ -146,12 +145,12 @@
 
     .filter-dot {
       position: absolute;
-      top: 5px;
-      right: 5px;
+      top: 6px;
+      right: 6px;
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: var(--go2m-text);
+      background: #fff;
     }
   }
 }
@@ -167,79 +166,12 @@ ion-content {
   margin-inline: auto;
 }
 
-/* ---------- 1. Lead band (type only) ---------- */
-.lead-band {
-  position: relative;
-  display: block;
-  width: 100%;
-  padding: 9px var(--go2m-gutter);
-  border: 0;
-  border-bottom: 1px solid var(--go2m-hairline);
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: var(--go2m-text);
-  cursor: pointer;
-
-  // The thick rule sits inside the gutters; the hairline runs full width.
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: var(--go2m-gutter);
-    right: var(--go2m-gutter);
-    height: 2px;
-    background: var(--go2m-rule);
-  }
-}
-
-.lead-eyebrow {
-  display: block;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ion-color-primary);
-}
-
-.lead-name {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-top: 3px;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.lead-meta {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--go2m-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lead-promo {
-  color: var(--ion-color-primary);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.lead-meta .sep {
-  margin: 0 3px;
-}
-
-/* ---------- 2. Craving chips: squares, one scrollable row ---------- */
-.chips {
+/* ---------- Category rail: underline tabs (light) / tiles (dark) ---------- */
+.crail {
   display: flex;
-  gap: 8px;
-  padding: 6px var(--go2m-gutter);
+  align-items: stretch;
+  gap: 6px;
+  padding: 4px var(--go2m-gutter) 2px;
   overflow-x: auto;
   scrollbar-width: none;
 
@@ -248,152 +180,114 @@ ion-content {
   }
 }
 
-.chip {
+.crail-item {
   flex: none;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  min-height: 32px;
-  padding: 0 11px;
-  border: 1px solid var(--go2m-hairline);
-  border-radius: var(--go2m-radius);
+  justify-content: center;
+  gap: 3px;
+  width: 56px;
+  min-height: 56px;
+  padding: 0 0 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: none;
-  color: var(--go2m-text);
+  color: var(--go2m-text-muted);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
   cursor: pointer;
 
-  &.active {
-    background: var(--go2m-text);
-    border-color: var(--go2m-text);
-    color: var(--go2m-surface);
+  ion-icon {
+    font-size: 24px;
+  }
+
+  span {
+    max-width: 100%;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &.on {
+    border-bottom-color: var(--go2m-text);
+    color: var(--go2m-text);
+
+    span {
+      font-weight: 700;
+    }
   }
 }
 
-/* ---------- 3. Sticky map bar ---------- */
-.map-bar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
+/* ---------- Section headers ---------- */
+.sec-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 44px;
+  min-height: 44px;
+  margin-top: 12px;
   padding: 0 var(--go2m-gutter);
-  background: var(--go2m-surface);
-  border-bottom: 1px solid var(--go2m-hairline);
 }
 
-.map-bar-stats {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--go2m-text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.sec-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 25px;
+  color: var(--go2m-text);
 }
 
-.map-toggle {
+.sec-see {
+  display: inline-flex;
+  align-items: center;
   flex: none;
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ion-color-primary);
+  color: var(--go2m-text-muted);
   font-family: inherit;
   font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.map-container {
-  height: 38vh;
-  min-height: 260px;
-  margin: 0 var(--go2m-gutter);
-  border-radius: var(--go2m-radius);
-  overflow: hidden;
-  position: relative;
-  background: var(--ion-color-light-shade);
-  /* Keep Leaflet's z-indexed panes inside this box so the sticky bar stays above. */
-  isolation: isolate;
-
-  #map {
-    width: 100%;
-    height: 100%;
-    z-index: 0;
-    background: #e8e8e8;
-  }
-
-  .recenter,
-  .layers-btn {
-    position: absolute;
-    z-index: 1000;
-    margin: 0;
-  }
-
-  .recenter {
-    bottom: 12px;
-    right: 12px;
-  }
-
-  .layers-btn {
-    top: 12px;
-    right: 12px;
-  }
+.sec-count {
+  flex: none;
+  color: var(--go2m-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/* ---------- 4. Numbered feed ---------- */
-.feed-section {
-  padding: 0 var(--go2m-gutter);
-}
-
-.feed-head {
+/* ---------- Shelf (sections()[0]) ---------- */
+.hshelf {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 0 8px;
-  font-size: 10px;
-  text-transform: uppercase;
-  color: var(--go2m-text);
+  gap: 10px;
+  padding: 8px var(--go2m-gutter) 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tile-card {
+    flex: none;
+    width: 160px;
+  }
 }
 
-.feed-no {
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  font-variant-numeric: tabular-nums;
+.all-block {
+  scroll-margin-top: 8px;
 }
 
-.feed-label {
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-.feed-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--go2m-hairline);
-}
-
-.feed-count {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.places-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-auto-flow: row dense;
-  column-gap: 10px;
-  row-gap: 14px;
-}
-
-/* ---------- Compact tile ---------- */
+/* ---------- Compact card ---------- */
 .tile-card {
   position: relative;
   min-width: 0;
@@ -414,10 +308,10 @@ ion-content {
 .tile-photo {
   position: relative;
   display: block;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-radius: var(--go2m-radius);
-  background: #111;
+  border-radius: var(--go2m-radius-card);
+  background: #f2f2f4;
 
   img {
     width: 100%;
@@ -427,14 +321,19 @@ ion-content {
   }
 }
 
+/* Closed is grey photo + the word, never colour-only. */
+.img-off {
+  filter: grayscale(1);
+  opacity: 0.82;
+}
+
 .tile-initial {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 100%;
-  outline: 1px solid #3f3f44;
-  outline-offset: -1px;
-  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--go2m-hairline);
+  color: var(--go2m-text-muted);
   font-size: 34px;
   font-weight: 800;
 }
@@ -444,19 +343,20 @@ ion-content {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  height: 30px;
-  margin-top: 5px;
-  font-size: 11.5px;
+  height: 36px;
+  margin-top: 6px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  line-height: 18px;
+  color: var(--go2m-text);
 }
 
 .tile-meta {
   display: block;
-  margin-top: 1px;
-  font-size: 10px;
-  line-height: 1.3;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
   color: var(--go2m-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -476,108 +376,39 @@ ion-content {
 .tile-promo {
   color: var(--ion-color-primary);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
-.open-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin: 0 3px 0 1px;
-  border-radius: 50%;
-  background: var(--ion-color-success);
-  vertical-align: 1px;
-
-  &.off {
-    background: var(--go2m-text-muted);
-  }
+.tile-closed {
+  color: #6e6e74;
+  font-weight: 600;
 }
 
-/* Every 7th tile spans two columns; its caption rides the photo. */
-.place-tile.wide {
-  grid-column: span 2;
-
-  .tile-card {
-    height: 100%;
-  }
-
-  .tile-open {
-    position: relative;
-    height: 100%;
-    min-height: 130px;
-  }
-
-  .tile-photo {
-    position: absolute;
-    inset: 0;
-    aspect-ratio: auto;
-  }
-
-  .tile-open::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: var(--go2m-radius);
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.8) 100%);
-  }
-
-  .tile-name,
-  .tile-meta {
-    position: absolute;
-    left: 10px;
-    right: 10px;
-    z-index: 1;
-    color: #fff;
-  }
-
-  .tile-name {
-    bottom: 20px;
-    display: block;
-    height: auto;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .tile-meta {
-    bottom: 7px;
-  }
-
-  .tile-rating,
-  .tile-promo {
-    color: #fff;
-  }
-
-  .sep {
-    color: rgba(255, 255, 255, 0.75);
-  }
-}
-
-/* Heart: 34px disc, 44px hit area. */
+/* Heart: 26px disc inside a 44px hit area. */
 .tile-card .fav-btn {
   position: absolute;
   top: 0;
   right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--go2m-text);
+  color: #fff;
   cursor: pointer;
 
   ion-icon {
     display: block;
-    box-sizing: border-box;
-    width: 34px;
-    height: 34px;
-    padding: 8px;
+    /* ion-icon is content-box: 13px glyph + 13px padding = the 26px disc. */
+    padding: 6.5px;
     border-radius: 50%;
-    background: #fff;
-    font-size: 18px;
+    background: rgba(0, 0, 0, 0.42);
+    font-size: 13px;
+  }
+
+  &.active ion-icon {
+    background: var(--go2m-red-solid);
   }
 }
 
@@ -586,16 +417,16 @@ ion-content {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
+  padding: 12px var(--go2m-gutter) 0;
 }
 
 .offer-tile {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 16px;
-  border: 1px solid var(--go2m-hairline);
-  border-radius: var(--go2m-radius);
-  background: var(--go2m-surface);
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--go2m-surface-2);
   text-align: left;
   font: inherit;
   color: var(--go2m-text);
@@ -603,31 +434,73 @@ ion-content {
 }
 
 .offer-promo {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
   color: var(--ion-color-primary);
 }
 
 .offer-name {
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- All places grid ---------- */
+.all-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  column-gap: 10px;
+  row-gap: 14px;
+  padding: 6px var(--go2m-gutter) 0;
+}
+
+/* ---------- Floating map pill ---------- */
+.map-fab {
+  left: 50%;
+  bottom: 86px;
+  z-index: 10;
+  margin: 0;
+  height: 44px;
+  transform: translateX(-50%);
+  --background: #fff;
+  --color: var(--go2m-text);
+  --border-radius: 22px;
+  --border-width: 1px;
+  --border-style: solid;
+  --border-color: #ddd;
+  --box-shadow: var(--go2m-shadow-2);
+  --padding-start: 16px;
+  --padding-end: 16px;
   font-size: 13px;
   font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+
+  .map-fab-icon {
+    margin-inline-end: 7px;
+    font-size: 16px;
+  }
+
+  .map-fab-dot {
+    display: none;
+    margin-inline-end: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--go2m-red-solid);
+  }
 }
 
-.offer-dist {
-  font-size: 10px;
-  color: var(--go2m-text-muted);
-}
-
-/* ---------- 5. Footer band ---------- */
+/* ---------- Footer band ---------- */
 .footer-band {
   margin: 14px var(--go2m-gutter) 0;
-}
-
-.footer-rule {
-  height: 1px;
-  background: var(--go2m-rule);
+  padding: 16px 0 8px;
+  border-top: 1px solid var(--go2m-hairline);
 }
 
 .footer-cta {
@@ -648,7 +521,7 @@ ion-content {
 
 .footer-count {
   margin: 5px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--go2m-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -680,10 +553,9 @@ ion-content {
 }
 
 /* ---------- Keyboard focus ---------- */
-.lead-band:focus-visible,
-.chip:focus-visible,
-.map-toggle:focus-visible,
 .filter-btn:focus-visible,
+.crail-item:focus-visible,
+.sec-see:focus-visible,
 .tile-open:focus-visible,
 .tile-card .fav-btn:focus-visible,
 .offer-tile:focus-visible,
@@ -691,6 +563,48 @@ ion-content {
 .link-btn:focus-visible {
   outline: 2px solid var(--ion-color-primary);
   outline-offset: 2px;
+}
+
+.map-fab::part(native):focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 2px;
+}
+
+/* ---------- Map (mounted, sized for list mode) ---------- */
+.map-container {
+  height: 38vh;
+  min-height: 260px;
+  margin: 0 var(--go2m-gutter);
+  border-radius: var(--go2m-radius);
+  overflow: hidden;
+  position: relative;
+  background: var(--ion-color-light-shade);
+  /* Keep Leaflet's z-indexed panes inside this box so the map pill stays above. */
+  isolation: isolate;
+
+  #map {
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    background: #e8e8e8;
+  }
+
+  .recenter,
+  .layers-btn {
+    position: absolute;
+    z-index: 1000;
+    margin: 0;
+  }
+
+  .recenter {
+    bottom: 12px;
+    right: 12px;
+  }
+
+  .layers-btn {
+    top: 12px;
+    right: 12px;
+  }
 }
 
 /* ---------- Owner home (restaurant role only) ---------- */
@@ -705,6 +619,7 @@ ion-content {
   margin: 0 0 12px;
   font-size: 18px;
   font-weight: 700;
+  color: var(--go2m-text);
 }
 
 .owner-panel {
@@ -802,133 +717,15 @@ ion-content {
   }
 }
 
-/* The owner's preview keeps the large card layout, restyled flat. */
-.restaurant-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.restaurant-card {
-  overflow: hidden;
-  cursor: pointer;
-  background: var(--go2m-surface);
-  border: 1px solid var(--go2m-hairline);
-  border-radius: var(--go2m-radius);
-
-  .card-image {
-    position: relative;
-    height: 160px;
-    background: #f0f0f0;
-
-    img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  .logo-cover-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-
-    img {
-      width: 112px;
-      height: 112px;
-      border-radius: 50%;
-    }
-  }
-
-  .initial-cover-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    background: #111;
-    color: #fff;
-    font-size: 56px;
-    font-weight: 800;
-  }
-
-  .badge,
-  .open-badge,
-  .dist-badge {
-    position: absolute;
-    padding: 4px 10px;
-    border-radius: var(--go2m-radius);
-    font-size: 11px;
-    font-weight: 700;
-  }
-
-  .badge {
-    top: 12px;
-    left: 12px;
-    background: #111;
-    color: #fff;
-  }
-
-  .open-badge {
-    bottom: 12px;
-    left: 12px;
-    background: rgba(0, 0, 0, 0.65);
-    color: #fff;
-
-    &.open {
-      background: var(--ion-color-success);
-    }
-  }
-
-  .dist-badge {
-    bottom: 12px;
-    right: 12px;
-    background: #fff;
-    color: #111;
-  }
-
-  .card-info {
-    padding: 16px;
-  }
-
-  .card-info h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-  }
-
-  .meta {
-    margin: 4px 0 0;
-    font-size: 14px;
-    color: var(--go2m-text-muted);
-  }
-
-  .bottom-info {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 10px;
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--go2m-hairline);
-    font-size: 12px;
-    font-weight: 600;
-
-    ion-icon {
-      color: var(--go2m-text-muted);
-    }
-  }
+/* The owner preview renders the real Discover card, at phone width. */
+.preview-section .restaurant-list {
+  max-width: 260px;
 }
 
 .skeleton-card {
-  background: var(--go2m-surface);
-  border: 1px solid var(--go2m-hairline);
-  border-radius: var(--go2m-radius);
-  overflow: hidden;
-
   .skeleton-media {
     height: 160px;
+    border-radius: var(--go2m-radius-card);
   }
 }
 
@@ -972,30 +769,161 @@ ion-content {
   }
 }
 
-/* ---------- Dark mode ---------- */
-// The light pills in the owner preview still paint a near-white surface, so
-// their text stays ink instead of inheriting the inverted body colour.
-:host-context(.ion-palette-dark) .restaurant-card .card-image .dist-badge,
-:host-context(.ion-palette-dark) .restaurant-card .card-image .badge {
-  background: rgba(255, 255, 255, 0.95);
-  color: #1a1a1a;
-}
+/* ---------- Night shelves (dark) ---------- */
+:host-context(.ion-palette-dark) {
+  .home-header {
+    border-bottom: 1px solid var(--go2m-hairline);
+  }
 
-:host-context(.ion-palette-dark) .tile-card .fav-btn ion-icon {
-  background: #f5f5f5;
-  color: #111;
+  .search-wrap .main-search {
+    --background: #1f1f1f;
+    --box-shadow: none;
+  }
+
+  .search-wrap .filter-btn {
+    background: #1f1f1f;
+    color: #fff;
+
+    .filter-dot {
+      background: var(--ion-color-primary);
+    }
+  }
+
+  .crail {
+    gap: 8px;
+  }
+
+  .crail-item {
+    width: 64px;
+    padding: 0;
+    border: 1px solid var(--go2m-surface-2);
+    border-radius: 10px;
+    background: var(--go2m-surface-2);
+
+    ion-icon {
+      font-size: 22px;
+    }
+
+    // Red 10px label on #2a1211 fails AA, so the active label stays white.
+    &.on {
+      border-color: var(--go2m-red-solid);
+      background: #2a1211;
+      color: var(--go2m-red-solid);
+
+      span {
+        color: var(--go2m-text);
+      }
+    }
+  }
+
+  .sec-head {
+    margin-top: 8px;
+  }
+
+  .hshelf .tile-card {
+    width: 132px;
+    padding: 5px;
+    border-radius: 10px;
+    background: var(--go2m-surface-2);
+  }
+
+  .tile-photo {
+    aspect-ratio: 1;
+    background: #232323;
+  }
+
+  .tile-initial {
+    background: #232323;
+    box-shadow: none;
+    color: var(--go2m-text-muted);
+  }
+
+  .tile-name {
+    height: 32px;
+    margin-top: 5px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+  }
+
+  .tile-meta {
+    margin-top: 1px;
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  // Dark promo is a red chip: white on #f2544a would fail, so it uses the
+  // pinned #da291c surface token.
+  .tile-promo {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--go2m-red-solid);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 12px;
+  }
+
+  .tile-closed {
+    color: #8a8a90;
+  }
+
+  .offers-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .offer-tile {
+    padding: 10px 14px;
+    background: var(--go2m-red-solid);
+  }
+
+  .offer-promo {
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .offer-name {
+    color: rgba(255, 255, 255, 0.88);
+  }
+
+  .all-grid {
+    column-gap: 14px;
+    row-gap: 12px;
+  }
+
+  .map-fab {
+    left: auto;
+    right: 14px;
+    transform: none;
+    --background: #000;
+    --color: #fff;
+    --border-width: 0;
+
+    .map-fab-icon {
+      display: none;
+    }
+
+    .map-fab-dot {
+      display: block;
+    }
+  }
 }
 
 /* ---------- Responsive ---------- */
 @media (min-width: 768px) {
-  .places-grid {
-    grid-template-columns: repeat(4, 1fr);
+  .all-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .map-fab {
+    bottom: 92px;
   }
 }
 
 @media (min-width: 1200px) {
-  .places-grid {
-    grid-template-columns: repeat(5, 1fr);
+  .all-grid {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
@@ -1008,9 +936,5 @@ ion-content {
 
   .preview-section h2 {
     font-size: 16px;
-  }
-
-  .restaurant-card .card-image {
-    height: 144px;
   }
 }

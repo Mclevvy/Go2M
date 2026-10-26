@@ -8,12 +8,15 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  chatbubbleEllipsesOutline, heart, heartOutline, layersOutline, locate, notificationsOutline,
-  optionsOutline, restaurantOutline, searchOutline, star, starOutline, ticketOutline, timeOutline,
+  cafeOutline, chatbubbleEllipsesOutline, fastFoodOutline, fishOutline, heart, heartOutline,
+  iceCreamOutline, layersOutline, leafOutline, locate, mapOutline, notificationsOutline,
+  optionsOutline, pizzaOutline, restaurantOutline, searchOutline, star, starOutline,
+  ticketOutline, timeOutline,
 } from 'ionicons/icons';
 import * as L from 'leaflet';
 
-import { Coords, CRAVINGS, MenuItem, Place } from '../models/place.model';
+import { Coords, CRAVING_ICON, CRAVINGS, MenuItem, Place } from '../models/place.model';
+import { FOOD_ICONS } from '../icons/food.icons';
 import { LoaderComponent } from '../components/loader/loader.component';
 import { LocationService } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
@@ -39,6 +42,7 @@ type ViewKey = 'map' | 'list';
 })
 export class HomePage {
   @ViewChild('mapEl', { static: false }) mapEl?: ElementRef<HTMLDivElement>;
+  @ViewChild('allPlaces') allPlacesRef?: ElementRef<HTMLElement>;
 
   private map?: L.Map;
   private markers = L.layerGroup();
@@ -59,6 +63,7 @@ export class HomePage {
   readonly shown = signal<Place[]>([]);
 
   readonly cravings = CRAVINGS;
+  readonly cravingIcon = CRAVING_ICON;
   readonly activeCravings = signal<ReadonlySet<string>>(new Set());
   readonly maxPrice = signal(0); // 0 = any
   readonly maxDistance = signal(0); // metres, 0 = any
@@ -147,34 +152,15 @@ export class HomePage {
     return groups;
   });
 
-  /** The one place the poster leads with: the first open-now pick. */
-  readonly pick = computed<Place | null>(() =>
-    this.isOwner() ? null : (this.sections().find(s => s.title === 'Open now')?.places[0] ?? this.shown()[0] ?? null));
-
   readonly openCount = computed(() => this.shown().filter(p => p.openNow).length);
-
-  /** Numbered poster feed: the home sections, with Offers spliced in second. */
-  readonly feed = computed<{ title: string; places: Place[]; offers?: boolean }[]>(() => {
-    if (this.isOwner()) return [];
-    const offers: { title: string; places: Place[]; offers?: boolean } | null =
-      this.promoted().length > 0 ? { title: 'Offers', places: [], offers: true } : null;
-    const groups: { title: string; places: Place[]; offers?: boolean }[] =
-      this.sections().map(s => ({ title: s.title, places: s.places }));
-
-    // Filters flatten the sections; the flat list keeps offers, first.
-    if (!groups.length) {
-      const all = this.shown().length > 0 ? [{ title: 'All places', places: this.shown() }] : [];
-      return offers ? [offers, ...all] : all;
-    }
-
-    if (offers) groups.splice(1, 0, offers);
-    return groups;
-  });
 
   constructor() {
     addIcons({
-      chatbubbleEllipsesOutline, heart, heartOutline, layersOutline, locate, notificationsOutline,
-      optionsOutline, restaurantOutline, searchOutline, star, starOutline, ticketOutline, timeOutline,
+      cafeOutline, chatbubbleEllipsesOutline, fastFoodOutline, fishOutline, heart, heartOutline,
+      iceCreamOutline, layersOutline, leafOutline, locate, mapOutline, notificationsOutline,
+      optionsOutline, pizzaOutline, restaurantOutline, searchOutline, star, starOutline,
+      ticketOutline, timeOutline,
+      ...FOOD_ICONS,
     });
   }
 
@@ -373,6 +359,11 @@ export class HomePage {
     this.filtersOpen.set(true);
   }
 
+  /** Shelf "See all": no anchor in the DOM (owner/filtered states) does nothing. */
+  scrollToAll() {
+    this.allPlacesRef?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   closeFilters() {
     this.filtersOpen.set(false);
   }
@@ -481,21 +472,6 @@ export class HomePage {
   todoLink(): string {
     const t = this.ownerTodo();
     return t && t.section ? `/tabs/manage?section=${t.section}` : '/tabs/manage';
-  }
-
-  priceLabel(level: number) {
-    return '₱'.repeat(level);
-  }
-
-  ratingBadge(p: Place) {
-    if (!p.rating) return 'New';
-    return p.ratingCount ? `${p.rating.toFixed(1)} (${p.ratingCount})` : p.rating.toFixed(1);
-  }
-
-  reviewCountLabel(p: Place) {
-    const n = p.ratingCount ?? 0;
-    if (n <= 0) return p.rating ? 'Tap to see reviews' : 'Be the first to review';
-    return `${n} review${n === 1 ? '' : 's'}`;
   }
 
   private applyFilters() {

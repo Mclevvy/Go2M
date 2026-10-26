@@ -47,27 +47,14 @@
   </ion-refresher>
 
   <div class="page">
-    @if (pick(); as lead) {
-      <button type="button" class="lead-band" (click)="open(lead)" [attr.aria-label]="'Open ' + lead.name">
-        <span class="lead-eyebrow">Today's pick</span>
-        <span class="lead-name">{{ lead.name }}</span>
-        <span class="lead-meta">
-          {{ lead.rating ? '★ ' + lead.rating.toFixed(1) : 'New' }} ·
-          {{ formatDistance(lead.distanceM) }} ·
-          {{ priceLabel(lead.priceLevel) }} ·
-          <span class="open-dot" [class.off]="!lead.openNow" aria-hidden="true"></span>{{ lead.openNow ? 'Open' : 'Closed' }}
-          @if (lead.promo) {
-            <span class="sep" aria-hidden="true">·</span><span class="lead-promo">{{ lead.promo }}</span>
-          }
-        </span>
-      </button>
-    }
-
     @if (!isOwner()) {
-      <div class="chips" role="group" aria-label="Filter by craving">
+      <div class="crail" role="group" aria-label="Filter by craving">
         @for (c of cravings; track c) {
-          <button type="button" class="chip" [class.active]="activeCravings().has(c)"
-                  [attr.aria-pressed]="activeCravings().has(c)" (click)="toggleCraving(c)">{{ c }}</button>
+          <button type="button" class="crail-item" [class.on]="activeCravings().has(c)"
+                  [attr.aria-pressed]="activeCravings().has(c)" (click)="toggleCraving(c)">
+            <ion-icon [name]="cravingIcon[c]" aria-hidden="true"></ion-icon>
+            <span>{{ c }}</span>
+          </button>
         }
       </div>
     }
@@ -127,7 +114,7 @@
         <h2>How you look on Discover</h2>
         @if (ownerPlace(); as own) {
           <div class="restaurant-list">
-            <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: own, preview: true }"></ng-container>
+            <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: own }"></ng-container>
           </div>
         } @else if (ownerLoading()) {
           <div class="restaurant-list">
@@ -139,14 +126,7 @@
       </div>
     }
 
-    <div class="map-bar">
-      <span class="map-bar-stats">{{ shown().length }} nearby · {{ openCount() }} open</span>
-      <button type="button" class="map-toggle" aria-controls="map"
-              [attr.aria-expanded]="view() === 'map'"
-              (click)="setView(view() === 'list' ? 'map' : 'list')">{{ view() === 'list' ? 'Map ›' : 'List ›' }}</button>
-    </div>
-
-    <!-- Map first: always mounted so Leaflet keeps its size, hidden in list mode -->
+    <!-- Map stays mounted so Leaflet keeps its size; hidden in list mode -->
     <div class="map-container anim-fade-in" [class.hidden]="view() === 'list'">
       <div #mapEl id="map"></div>
       <ion-button class="layers-btn" size="small" shape="round" color="light" (click)="toggleMapStyle()"
@@ -174,39 +154,51 @@
         }
       </p>
     } @else if (!isOwner()) {
-      @for (s of feed(); track s.title; let si = $index) {
-        <section class="feed-section">
-          <div class="feed-head">
-            <span class="feed-no">{{ (si + 1).toString().padStart(2, '0') }}</span>
-            <span class="feed-label">{{ s.title }}</span>
-            <span class="feed-rule"></span>
-            <span class="feed-count">{{ s.offers ? promoted().length : s.places.length }}</span>
+      @if (sections()[0]; as shelf) {
+        <section class="shelf-block">
+          <div class="sec-head">
+            <h2 class="sec-title">{{ shelf.title }}</h2>
+            <button type="button" class="sec-see" (click)="scrollToAll()" aria-label="See all places">See all</button>
           </div>
-          @if (s.offers) {
-            <div class="offers-grid">
-              @for (p of promoted(); track p.id) {
-                <button type="button" class="offer-tile" (click)="open(p)" [attr.aria-label]="'Open ' + p.name">
-                  <span class="offer-promo">{{ p.promo }}</span>
-                  <span class="offer-name">{{ p.name }}</span>
-                  <span class="offer-dist">{{ formatDistance(p.distanceM) }}</span>
-                </button>
-              }
-            </div>
-          } @else {
-            <div class="places-grid">
-              @for (p of s.places; track p.id; let i = $index) {
-                <div class="place-tile" [class.wide]="i % 7 === 3">
-                  <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: p, compact: true }"></ng-container>
-                </div>
-              }
-            </div>
-          }
+          <div class="hshelf">
+            @for (p of shelf.places; track p.id) {
+              <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: p }"></ng-container>
+            }
+          </div>
         </section>
       }
+
+      @if (promoted().length > 0) {
+        <section class="offers-block">
+          <div class="sec-head">
+            <h2 class="sec-title">Offers</h2>
+          </div>
+          <div class="offers-grid">
+            @for (p of promoted(); track p.id) {
+              <button type="button" class="offer-tile" (click)="open(p)"
+                      [attr.aria-label]="'Open ' + p.name + ' — ' + p.promo">
+                <span class="offer-promo">{{ p.promo }}</span>
+                <span class="offer-name">{{ p.name }}</span>
+              </button>
+            }
+          </div>
+        </section>
+      }
+
+      <section class="all-block" #allPlaces>
+        <div class="sec-head">
+          <h2 class="sec-title">All places</h2>
+          <span class="sec-count" aria-live="polite">{{ shown().length }} nearby · {{ openCount() }} open</span>
+        </div>
+        <div class="all-grid">
+          @for (p of shown(); track p.id) {
+            <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: p }"></ng-container>
+          }
+        </div>
+      </section>
     }
 
     <div class="footer-band">
-      <div class="footer-rule"></div>
       @if (!isOwner() && !userData.preferences().decideCompleted) {
         <button type="button" class="footer-cta" (click)="go('/decide')">Let Go2M decide <span aria-hidden="true">→</span></button>
       }
@@ -214,86 +206,51 @@
     </div>
   </div>
 
-  <ng-template #card let-p let-preview="preview" let-compact="compact">
-    @if (compact) {
-      <div class="tile-card pressable">
-        <button type="button" class="tile-open" (click)="open(p)" [attr.aria-label]="'Open ' + p.name">
-          <span class="tile-photo">
-            @if (p.coverPhoto || p.logo) {
-              <img [src]="p.coverPhoto || p.logo" loading="lazy" alt="" />
-            } @else {
-              <span class="tile-initial" aria-hidden="true">{{ initialOf(p.name) }}</span>
-            }
-          </span>
-          <span class="tile-name">{{ p.name }}</span>
-          <span class="tile-meta">
-            @if (p.rating) {
-              <span class="tile-rating">★ {{ p.rating.toFixed(1) }}</span>
-              <span class="sep" aria-hidden="true">·</span>
-            }
-            <span>{{ formatDistance(p.distanceM) }}</span>
-            @if (p.promo) {
-              <span class="sep" aria-hidden="true">·</span>
-              <span class="tile-promo">{{ p.promo }}</span>
-            } @else if (!p.openNow) {
-              <span class="sep" aria-hidden="true">·</span>
-              <span>Closed</span>
-            }
-          </span>
-        </button>
-        @if (!isOwner()) {
-          <button type="button" class="fav-btn" [class.active]="isFav(p)" (click)="toggleFav($event, p)"
-                  [attr.aria-label]="isFav(p) ? 'Remove from favorites' : 'Save to favorites'">
-            <ion-icon [name]="isFav(p) ? 'heart' : 'heart-outline'" aria-hidden="true"></ion-icon>
-          </button>
-        }
-      </div>
-    } @else {
-      <div class="restaurant-card pressable" (click)="open(p)">
-        <div class="card-image">
-          @if (p.coverPhoto) {
-            <img [src]="p.coverPhoto" loading="lazy" [alt]="p.name" />
-          } @else if (p.logo) {
-            <div class="logo-cover-wrap"><img [src]="p.logo" loading="lazy" [alt]="p.name" /></div>
+  <ion-button class="map-fab" slot="fixed" aria-controls="map"
+              [attr.aria-expanded]="view() === 'map'"
+              [attr.aria-label]="view() === 'list' ? 'Show map' : 'Show list'"
+              (click)="setView(view() === 'list' ? 'map' : 'list')">
+    <ion-icon class="map-fab-icon" name="map-outline" aria-hidden="true"></ion-icon>
+    <span class="map-fab-dot" aria-hidden="true"></span>
+    {{ view() === 'list' ? 'Map' : 'List' }}
+  </ion-button>
+
+  <ng-template #card let-p>
+    <div class="tile-card pressable">
+      <button type="button" class="tile-open" (click)="open(p)" [attr.aria-label]="'Open ' + p.name">
+        <span class="tile-photo">
+          @if (p.coverPhoto || p.logo) {
+            <img [src]="p.coverPhoto || p.logo" loading="lazy" alt="" [class.img-off]="!p.openNow" />
           } @else {
-            <div class="initial-cover-wrap"><span>{{ initialOf(p.name) }}</span></div>
+            <span class="tile-initial" aria-hidden="true">{{ initialOf(p.name) }}</span>
           }
-          @if (p.promo && !preview) {
-            <span class="badge promo">{{ p.promo }}</span>
+        </span>
+        <span class="tile-name">{{ p.name }}</span>
+        <span class="tile-meta">
+          @if (p.rating) {
+            <span class="tile-rating">★ {{ p.rating.toFixed(1) }}</span>
+            <span class="sep" aria-hidden="true">·</span>
           }
-          @if (preview) {
-            <span class="badge">Preview</span>
+          <span>{{ formatDistance(p.distanceM) }}</span>
+          @if (p.promo) {
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="tile-promo">{{ p.promo }}</span>
+          } @else if (!p.openNow) {
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="tile-closed">Closed</span>
+          } @else if (!p.rating) {
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="tile-promo">New</span>
           }
-          @if (!isOwner()) {
-            <button type="button" class="fav-btn" [class.active]="isFav(p)" (click)="toggleFav($event, p)"
-                    [attr.aria-label]="isFav(p) ? 'Remove from favorites' : 'Save to favorites'">
-              <ion-icon [name]="isFav(p) ? 'heart' : 'heart-outline'"></ion-icon>
-            </button>
-          }
-          <span class="open-badge" [class.open]="p.openNow">{{ p.openNow ? 'Open' : 'Closed' }}</span>
-          <span class="dist-badge">{{ formatDistance(p.distanceM) }}</span>
-        </div>
-
-        <div class="card-info">
-          <div class="card-header">
-            <h3>{{ p.name }}</h3>
-            <div class="rating-badge">
-              <ion-icon name="star"></ion-icon>
-              <span>{{ ratingBadge(p) }}</span>
-            </div>
-          </div>
-          <p class="meta">{{ (p.tags.join(' • ') || p.category || p.address) }} · {{ priceLabel(p.priceLevel) }}</p>
-
-          <div class="bottom-info">
-            <span>
-              <ion-icon name="time-outline"></ion-icon>
-              {{ p.openNow ? 'Open now' : 'Closed' }} · {{ formatDistance(p.distanceM) }}
-            </span>
-            <span>{{ reviewCountLabel(p) }}</span>
-          </div>
-        </div>
-      </div>
-    }
+        </span>
+      </button>
+      @if (!isOwner()) {
+        <button type="button" class="fav-btn" [class.active]="isFav(p)" (click)="toggleFav($event, p)"
+                [attr.aria-label]="isFav(p) ? 'Remove from favorites' : 'Save to favorites'">
+          <ion-icon [name]="isFav(p) ? 'heart' : 'heart-outline'" aria-hidden="true"></ion-icon>
+        </button>
+      }
+    </div>
   </ng-template>
 
   <div class="tab-bottom-spacer" aria-hidden="true"></div>
