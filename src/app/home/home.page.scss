@@ -1,39 +1,38 @@
-/* Home / Discover styles */
+/*
+ * Home / Discover — "Poster": white sheet, ink type, hairlines instead of
+ * shadows, 2px radii. Type does the hierarchy; photography is the only colour.
+ */
 
+/* ---------- Header ---------- */
 .home-header {
-  --background: var(--ion-color-light);
+  background: var(--go2m-surface);
 }
 
 .header-brand {
-  --background: transparent;
-  padding: 10px 16px 0;
+  --background: var(--go2m-surface);
+  --min-height: 46px;
+  padding: 0 var(--go2m-gutter);
 
   .brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
 
   .brand-logo {
-    width: 38px;
-    height: 38px;
+    width: 24px;
+    height: 24px;
     object-fit: contain;
     flex-shrink: 0;
-    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.2));
   }
 
   .brand-name {
-    font-size: 22px;
+    font-size: 12px;
     font-weight: 800;
-    font-style: italic;
-    letter-spacing: 0.5px;
-    color: var(--ion-color-dark);
+    letter-spacing: 0.22em;
+    color: var(--go2m-text);
     line-height: 1;
-
-    .two {
-      color: var(--ion-color-warning, #FFC72C);
-    }
   }
 
   // Bell and Messages share one box so they stay optically identical at every
@@ -43,7 +42,7 @@
   .msg-btn {
     position: relative;
     margin: 0;
-    --color: var(--ion-color-dark);
+    --color: var(--go2m-text);
     min-height: 44px;
   }
 
@@ -60,9 +59,9 @@
     right: 2px;
     min-width: 16px;
     padding: 0 4px;
-    border-radius: 8px;
-    background: var(--ion-color-danger);
-    color: #fff;
+    border-radius: var(--go2m-radius);
+    background: var(--go2m-text);
+    color: var(--go2m-surface);
     font-size: 10px;
     font-weight: 800;
     line-height: 16px;
@@ -71,20 +70,19 @@
 
   .avatar-btn {
     --padding-start: 4px;
-    --padding-end: 4px;
+    --padding-end: 0;
 
     .avatar-initial,
     .avatar-photo {
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
     }
 
     .avatar-initial {
-      background: var(--ion-color-primary);
-      color: #fff;
-      font-size: 15px;
+      background: var(--go2m-text);
+      color: var(--go2m-surface);
+      font-size: 14px;
       font-weight: 800;
       display: flex;
       align-items: center;
@@ -98,9 +96,11 @@
   }
 }
 
+/* One underlined search row: flat field + square filter control. */
 .search-toolbar {
-  --background: transparent;
-  padding: 8px 16px;
+  --background: var(--go2m-surface);
+  --min-height: 46px;
+  padding: 0 var(--go2m-gutter) 8px;
 }
 
 .search-wrap {
@@ -110,321 +110,218 @@
 
   .main-search {
     flex: 1;
+    min-width: 0;
     padding: 0;
-    --background: var(--ion-card-background, #fff);
-    --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-    --border-radius: 12px;
-    --color: var(--ion-text-color, #000);
+    --background: transparent;
+    --box-shadow: none;
+    --border-radius: 0;
+    --color: var(--go2m-text);
+    --placeholder-color: var(--go2m-text-muted);
+    --icon-color: var(--go2m-text-muted);
+    border-bottom: 1px solid var(--go2m-text);
+
+    &:focus-within {
+      border-bottom-color: var(--ion-color-primary);
+    }
   }
 
   .filter-btn {
     position: relative;
-    margin: 0;
-    --border-radius: 12px;
-    width: 44px;
-    height: 44px;
-    --box-shadow: 0 4px 12px rgba(218, 41, 28, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--go2m-hairline);
+    border-radius: var(--go2m-radius);
+    background: var(--go2m-surface);
+    color: var(--go2m-text);
+    cursor: pointer;
+
+    ion-icon {
+      font-size: 20px;
+    }
 
     .filter-dot {
       position: absolute;
-      top: 8px;
-      right: 8px;
-      width: 9px;
-      height: 9px;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
-      background: #fff;
-      border: 2px solid var(--ion-color-primary);
+      background: var(--go2m-text);
     }
   }
 }
 
-.promo-section {
-  padding: 16px 16px 0;
-  // Matches the 720px list cap so every Discover section shares one column.
+ion-content {
+  --background: var(--go2m-surface);
+  --color: var(--go2m-text);
 }
 
-// Promo and Popular headers share one row treatment; the map header below
-// keeps its own wrap/gap override.
-.promo-section .section-header,
-.popular-section .section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-
-  h2 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 700;
-  }
-}
-
-.promo-carousel {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.promo-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 240px;
-  background: var(--ion-color-dark);
-  border-radius: 16px;
-  padding: 16px;
-  cursor: pointer;
-
-  .promo-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    background: rgba(255, 199, 44, 0.18);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-
-    ion-icon {
-      font-size: 26px;
-      color: var(--ion-color-tertiary);
-    }
-  }
-
-  .promo-text {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-
-    strong {
-      font-size: 14px;
-      font-weight: 800;
-      color: #fff;
-    }
-
-    span {
-      font-size: 11px;
-      color: var(--ion-color-medium-tint);
-    }
-  }
-}
-
-// One column cap shared by every Discover section; paddings stay per-section.
-.promo-section,
-.categories-section,
-.map-section,
-.popular-section {
-  max-width: 720px;
+/* ---------- Page column ---------- */
+.page {
+  max-width: 1100px;
   margin-inline: auto;
 }
 
-.categories-section {
-  padding: 0 16px;
-}
-
-.category-carousel {
-  display: flex;
-  gap: 16px;
-  overflow-x: auto;
-  padding: 8px 0;
-}
-
-.category-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+/* ---------- 1. Lead band (type only) ---------- */
+.lead-band {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 9px var(--go2m-gutter);
+  border: 0;
+  border-bottom: 1px solid var(--go2m-hairline);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--go2m-text);
   cursor: pointer;
-  min-width: 64px;
 
-  .category-icon {
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    background: var(--ion-card-background, #fff);
-    border: 1px solid var(--ion-color-light-shade, #f1ece5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-    transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
-
-    ion-icon {
-      font-size: 28px;
-      color: #DA291C;
-    }
+  // The thick rule sits inside the gutters; the hairline runs full width.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--go2m-gutter);
+    right: var(--go2m-gutter);
+    height: 2px;
+    background: var(--go2m-rule);
   }
+}
 
-  .category-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ion-color-medium-shade, #5c564d);
-    text-align: center;
-    white-space: nowrap;
+.lead-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ion-color-primary);
+}
+
+.lead-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 3px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.lead-meta {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--go2m-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lead-promo {
+  color: var(--ion-color-primary);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lead-meta .sep {
+  margin: 0 3px;
+}
+
+/* ---------- 2. Craving chips: squares, one scrollable row ---------- */
+.chips {
+  display: flex;
+  gap: 8px;
+  padding: 6px var(--go2m-gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
+}
+
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--go2m-hairline);
+  border-radius: var(--go2m-radius);
+  background: none;
+  color: var(--go2m-text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
 
   &.active {
-    .category-icon {
-      background: #DA291C;
-      border-color: #DA291C;
-      transform: scale(1.07);
-      box-shadow:
-        0 6px 14px rgba(218, 41, 28, 0.45),
-        0 0 0 3px rgba(255, 199, 44, 0.6);
-
-      ion-icon {
-        color: #fff;
-      }
-    }
-    .category-label {
-      color: #DA291C;
-      font-weight: 800;
-    }
+    background: var(--go2m-text);
+    border-color: var(--go2m-text);
+    color: var(--go2m-surface);
   }
 }
 
-.filter-sheet {
-  --border-radius: 24px 24px 0 0;
-
-  .sheet-content {
-    --background: var(--ion-color-light, #f7f7f7);
-  }
-
-  .sheet-label {
-    margin: 20px 0 10px;
-    font-size: 14px;
-    font-weight: 800;
-    color: var(--ion-color-dark);
-
-    &:first-of-type {
-      margin-top: 4px;
-    }
-  }
-
-  ion-segment {
-    --background: var(--ion-card-background, #fff);
-  }
-
-  .dist-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-    margin: 20px 0 4px;
-
-    .sheet-label {
-      margin: 0;
-    }
-  }
-
-  .dist-value {
-    font-size: 14px;
-    font-weight: 800;
-    color: var(--ion-color-primary);
-  }
-
-  ion-range {
-    min-height: 44px;
-    --knob-size: 28px;
-    --bar-height: 6px;
-  }
-
-  .dist-caps {
-    display: flex;
-    justify-content: space-between;
-    padding: 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ion-color-dark);
-  }
-
-  .sheet-select {
-    width: 100%;
-    background: var(--ion-card-background, #fff);
-    border-radius: 12px;
-    padding: 4px 12px;
-    font-weight: 600;
-  }
-
-  .sheet-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 20px;
-    background: var(--ion-card-background, #fff);
-    border-radius: 12px;
-    padding: 12px 16px;
-    font-size: 14px;
-    font-weight: 700;
-  }
-
-  .sheet-apply {
-    margin: 24px 0 12px;
-    font-weight: 800;
-    --border-radius: 14px;
-    min-height: 50px;
-  }
-}
-
-.map-section {
-  padding: 0 16px;
-  // Laptop: the list below is capped at 720px but this section ran full-bleed,
-  // so the map stretched to ~1248px beside narrow cards and the two disagreed
-  // about where the page column starts. Same cap, same gutters.
-}
-
-.map-section .section-header {
+/* ---------- 3. Sticky map bar ---------- */
+.map-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin: 4px 0 12px;
+  justify-content: space-between;
   gap: 12px;
-  // At 360px the "Nearby on map · N places" title and the 150px segment left
-  // the title ~170px. min-width:0 lets it wrap instead of being crushed.
-  flex-wrap: wrap;
-
-  h2 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 700;
-    min-width: 0;
-  }
-
-  .count {
-    font-size: 12px;
-    color: var(--ion-color-medium);
-    font-weight: 600;
-  }
+  height: 44px;
+  padding: 0 var(--go2m-gutter);
+  background: var(--go2m-surface);
+  border-bottom: 1px solid var(--go2m-hairline);
 }
 
-.view-toggle {
-  min-width: 150px;
+.map-bar-stats {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--go2m-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
-  ion-segment-button {
-    min-height: 44px;
-  }
-
-  ion-icon {
-    font-size: 19px;
-  }
-
-  ion-label {
-    font-size: 12px;
-  }
+.map-toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ion-color-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .map-container {
   height: 38vh;
   min-height: 260px;
-  border-radius: 16px;
+  margin: 0 var(--go2m-gutter);
+  border-radius: var(--go2m-radius);
   overflow: hidden;
   position: relative;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   background: var(--ion-color-light-shade);
-  /* Outline sits outside layout (no size shift) and follows the radius. */
-  outline: 2px solid #e5ded4;
-  outline-offset: -2px;
+  /* Keep Leaflet's z-indexed panes inside this box so the sticky bar stays above. */
+  isolation: isolate;
 
   #map {
     width: 100%;
@@ -433,300 +330,367 @@
     background: #e8e8e8;
   }
 
-  .recenter {
+  .recenter,
+  .layers-btn {
     position: absolute;
-    bottom: 12px;
-    right: 12px;
     z-index: 1000;
     margin: 0;
+  }
+
+  .recenter {
+    bottom: 12px;
+    right: 12px;
   }
 
   .layers-btn {
-    position: absolute;
     top: 12px;
     right: 12px;
-    z-index: 1000;
-    margin: 0;
   }
 }
 
-.popular-section {
-  padding: 16px;
-
-  .section-header {
-    .see-all {
-      margin: 0;
-      font-size: 12px;
-      font-weight: 700;
-      --padding-end: 0;
-    }
-  }
-
-  .group-title {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 18px 0 12px;
-    font-size: 15px;
-    font-weight: 700;
-
-    &:first-of-type {
-      margin-top: 0;
-    }
-
-    ion-icon {
-      color: var(--ion-color-primary);
-    }
-  }
+/* ---------- 4. Numbered feed ---------- */
+.feed-section {
+  padding: 0 var(--go2m-gutter);
 }
 
-.restaurant-list {
+.feed-head {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--go2m-text);
 }
 
-/* Airbnb single shadow tier: hairline ring + soft lift, depth from photography. */
-.restaurant-card,
-.restaurant-card .card-image .badge,
-.restaurant-card .card-image .fav-btn {
-  box-shadow:
-    rgba(0, 0, 0, 0.02) 0 0 0 1px,
-    rgba(0, 0, 0, 0.04) 0 2px 6px 0,
-    rgba(0, 0, 0, 0.1) 0 4px 8px 0;
+.feed-no {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
 }
 
-.restaurant-card {
-  background: var(--ion-card-background, #fff);
-  border-radius: 14px;
+.feed-label {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.feed-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--go2m-hairline);
+}
+
+.feed-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.places-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: row dense;
+  column-gap: 10px;
+  row-gap: 14px;
+}
+
+/* ---------- Compact tile ---------- */
+.tile-card {
+  position: relative;
+  min-width: 0;
+}
+
+.tile-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tile-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
   overflow: hidden;
+  border-radius: var(--go2m-radius);
+  background: #111;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.tile-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  outline: 1px solid #3f3f44;
+  outline-offset: -1px;
+  color: #fff;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.tile-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  height: 30px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.tile-meta {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--go2m-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-rating {
+  color: var(--go2m-text);
+  font-weight: 700;
+}
+
+.tile-meta .sep {
+  margin: 0 3px;
+}
+
+.tile-promo {
+  color: var(--ion-color-primary);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.open-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 1px;
+  border-radius: 50%;
+  background: var(--ion-color-success);
+  vertical-align: 1px;
+
+  &.off {
+    background: var(--go2m-text-muted);
+  }
+}
+
+/* Every 7th tile spans two columns; its caption rides the photo. */
+.place-tile.wide {
+  grid-column: span 2;
+
+  .tile-card {
+    height: 100%;
+  }
+
+  .tile-open {
+    position: relative;
+    height: 100%;
+    min-height: 130px;
+  }
+
+  .tile-photo {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+  }
+
+  .tile-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--go2m-radius);
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.8) 100%);
+  }
+
+  .tile-name,
+  .tile-meta {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    z-index: 1;
+    color: #fff;
+  }
+
+  .tile-name {
+    bottom: 20px;
+    display: block;
+    height: auto;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .tile-meta {
+    bottom: 7px;
+  }
+
+  .tile-rating,
+  .tile-promo {
+    color: #fff;
+  }
+
+  .sep {
+    color: rgba(255, 255, 255, 0.75);
+  }
+}
+
+/* Heart: 34px disc, 44px hit area. */
+.tile-card .fav-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--go2m-text);
   cursor: pointer;
 
-  .card-image {
-    position: relative;
-    height: 160px;
-    width: 100%;
-    background: #f0f0f0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .logo-cover-wrap {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #fff;
-
-      img {
-        width: 112px;
-        height: 112px;
-        border-radius: 50%;
-        object-fit: cover;
-        border: 3px solid var(--ion-color-light-shade);
-      }
-    }
-
-    .initial-cover-wrap {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--ion-color-primary);
-
-      span {
-        font-size: 56px;
-        font-weight: 800;
-        color: #fff;
-      }
-    }
-
-    .badge {
-      position: absolute;
-      top: 12px;
-      left: 12px;
-      background: #fff;
-      color: var(--ion-color-dark);
-      font-size: 11px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
-
-    /* Airbnb wishlist heart: white circle, brand-red when saved. */
-    .fav-btn {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      width: 32px;
-      height: 32px;
-      border: 0;
-      border-radius: 50%;
-      background: #fff;
-      color: var(--ion-color-dark);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-
-      ion-icon {
-        font-size: 19px;
-      }
-
-      &.active {
-        color: var(--ion-color-primary);
-
-        ion-icon {
-          animation: go2m-pop-in 0.3s cubic-bezier(0.2, 0.7, 0.3, 1.2) backwards;
-        }
-      }
-    }
-
-    .open-badge {
-      position: absolute;
-      bottom: 12px;
-      left: 12px;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 8px;
-      background: rgba(0, 0, 0, 0.65);
-      color: #fff;
-
-      &.open {
-        background: rgba(45, 211, 111, 0.95);
-      }
-    }
-
-    .dist-badge {
-      position: absolute;
-      bottom: 12px;
-      right: 12px;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.95);
-      color: var(--ion-color-dark);
-    }
-  }
-
-  .card-info {
-    padding: 16px;
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 4px;
-
-      h3 {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 600;
-      }
-
-      /* Airbnb star-rating pattern: ink number, brand-yellow star. */
-      .rating-badge {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        color: var(--ion-color-dark);
-        font-weight: 600;
-        font-size: 14px;
-        white-space: nowrap;
-
-        ion-icon {
-          font-size: 14px;
-          color: var(--ion-color-tertiary);
-        }
-      }
-    }
-
-    .meta {
-      margin: 0 0 12px;
-      font-size: 14px;
-      color: var(--ion-color-medium);
-    }
-
-    .bottom-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-top: 12px;
-      border-top: 1px dashed var(--ion-color-light-shade);
-      // Phone: a long restaurant name and the "Open now" chip collided in the
-      // ~296px card interior. Wrapping drops the chip to a second line.
-      flex-wrap: wrap;
-      gap: 4px 10px;
-
-      .info-main {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--ion-color-dark);
-        min-width: 0;
-        ion-icon {
-          color: var(--ion-color-primary);
-          flex-shrink: 0;
-        }
-      }
-
-      .info-sub {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--ion-color-success);
-        white-space: nowrap;
-      }
+  ion-icon {
+    display: block;
+    box-sizing: border-box;
+    width: 34px;
+    height: 34px;
+    padding: 8px;
+    border-radius: 50%;
+    background: #fff;
+    font-size: 18px;
   }
 }
+
+/* ---------- Offers ---------- */
+.offers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
+.offer-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--go2m-hairline);
+  border-radius: var(--go2m-radius);
+  background: var(--go2m-surface);
+  text-align: left;
+  font: inherit;
+  color: var(--go2m-text);
+  cursor: pointer;
+}
+
+.offer-promo {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ion-color-primary);
+}
+
+.offer-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.offer-dist {
+  font-size: 10px;
+  color: var(--go2m-text-muted);
+}
+
+/* ---------- 5. Footer band ---------- */
+.footer-band {
+  margin: 14px var(--go2m-gutter) 0;
+}
+
+.footer-rule {
+  height: 1px;
+  background: var(--go2m-rule);
+}
+
+.footer-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ion-color-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.footer-count {
+  margin: 5px 0 0;
+  font-size: 10px;
+  color: var(--go2m-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- States ---------- */
 .empty {
   text-align: center;
-  color: var(--ion-color-medium);
-  padding: 24px 12px;
+  color: var(--go2m-text-muted);
+  margin: 0;
+  padding: 24px var(--go2m-gutter);
   line-height: 1.6;
 }
 
-.skeleton-card {
-  background: var(--ion-card-background, #fff);
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-
-  .skeleton-media {
-    height: 160px;
-    border-radius: 0;
-  }
-
-  .skeleton-body {
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .skeleton-line {
-    height: 14px;
-  }
-
-  .skeleton-line.short {
-    width: 55%;
-  }
+.link-btn {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--go2m-text);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .hidden {
   display: none !important;
+}
+
+/* ---------- Keyboard focus ---------- */
+.lead-band:focus-visible,
+.chip:focus-visible,
+.map-toggle:focus-visible,
+.filter-btn:focus-visible,
+.tile-open:focus-visible,
+.tile-card .fav-btn:focus-visible,
+.offer-tile:focus-visible,
+.footer-cta:focus-visible,
+.link-btn:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 2px;
 }
 
 /* ---------- Owner home (restaurant role only) ---------- */
@@ -734,33 +698,26 @@
 .preview-section {
   max-width: 720px;
   margin-inline: auto;
-  padding: 14px 16px 0;
+  padding: 14px var(--go2m-gutter) 0;
 }
 
-.preview-section .section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-
-  h2 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 700;
-  }
+.preview-section h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .owner-panel {
-  background: var(--ion-card-background, #fff);
-  border-radius: 16px;
-  box-shadow: 0 4px 16px rgba(43, 33, 24, 0.08);
+  background: var(--go2m-surface);
+  border: 1px solid var(--go2m-hairline);
+  border-radius: var(--go2m-radius);
   padding: 16px;
 
   h2 {
     margin: 0 0 8px;
     font-size: 18px;
     font-weight: 800;
-    color: var(--ion-color-primary);
+    color: var(--go2m-text);
   }
 }
 
@@ -780,12 +737,13 @@
   font-size: 11px;
   font-weight: 700;
   padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  border-radius: var(--go2m-radius);
+  background: var(--go2m-text);
+  color: var(--go2m-surface);
 
   &.open {
-    background: rgba(45, 211, 111, 0.95);
+    background: var(--ion-color-success);
+    color: #fff;
   }
 }
 
@@ -800,8 +758,8 @@
   display: flex;
   flex-direction: column;
   padding: 10px;
-  border-radius: 12px;
-  background: var(--ion-color-light);
+  border: 1px solid var(--go2m-hairline);
+  border-radius: var(--go2m-radius);
 
   strong {
     font-size: 1.3rem;
@@ -813,7 +771,7 @@
 
   span {
     font-size: 11px;
-    color: var(--ion-color-medium);
+    color: var(--go2m-text-muted);
   }
 
   .star-gold {
@@ -825,11 +783,10 @@
 .owner-todo {
   margin: 0 0 12px;
   font-size: 13px;
-  color: var(--ion-color-medium);
+  color: var(--go2m-text-muted);
 
   .todo-link {
     min-height: 44px;
-    font-weight: 700;
   }
 }
 
@@ -841,169 +798,216 @@
   ion-button {
     margin: 0;
     min-height: 44px;
-    --border-radius: 12px;
+    --border-radius: var(--go2m-radius);
   }
 }
 
-.preview-tag {
-  background: var(--ion-color-tertiary, #FFC300);
-  color: #3a2b00;
+/* The owner's preview keeps the large card layout, restyled flat. */
+.restaurant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.restaurant-card {
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--go2m-surface);
+  border: 1px solid var(--go2m-hairline);
+  border-radius: var(--go2m-radius);
+
+  .card-image {
+    position: relative;
+    height: 160px;
+    background: #f0f0f0;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .logo-cover-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+
+    img {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+    }
+  }
+
+  .initial-cover-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    background: #111;
+    color: #fff;
+    font-size: 56px;
+    font-weight: 800;
+  }
+
+  .badge,
+  .open-badge,
+  .dist-badge {
+    position: absolute;
+    padding: 4px 10px;
+    border-radius: var(--go2m-radius);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .badge {
+    top: 12px;
+    left: 12px;
+    background: #111;
+    color: #fff;
+  }
+
+  .open-badge {
+    bottom: 12px;
+    left: 12px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+
+    &.open {
+      background: var(--ion-color-success);
+    }
+  }
+
+  .dist-badge {
+    bottom: 12px;
+    right: 12px;
+    background: #fff;
+    color: #111;
+  }
+
+  .card-info {
+    padding: 16px;
+  }
+
+  .card-info h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .meta {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--go2m-text-muted);
+  }
+
+  .bottom-info {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--go2m-hairline);
+    font-size: 12px;
+    font-weight: 600;
+
+    ion-icon {
+      color: var(--go2m-text-muted);
+    }
+  }
+}
+
+.skeleton-card {
+  background: var(--go2m-surface);
+  border: 1px solid var(--go2m-hairline);
+  border-radius: var(--go2m-radius);
+  overflow: hidden;
+
+  .skeleton-media {
+    height: 160px;
+  }
+}
+
+/* ---------- Filter sheet ---------- */
+.filter-sheet {
+  --border-radius: var(--go2m-radius) var(--go2m-radius) 0 0;
+
+  .sheet-content {
+    --background: var(--go2m-surface);
+  }
+
+  .sheet-label {
+    margin: 20px 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--go2m-text);
+  }
+
+  .dist-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 20px 0 4px;
+  }
+
+  .sheet-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 20px;
+    padding: 12px 16px;
+    border: 1px solid var(--go2m-hairline);
+    border-radius: var(--go2m-radius);
+    font-weight: 700;
+  }
+
+  .sheet-apply {
+    margin: 24px 0 12px;
+    font-weight: 800;
+    --border-radius: var(--go2m-radius);
+  }
 }
 
 /* ---------- Dark mode ---------- */
-// .dist-badge and .badge paint a near-white pill but inherit their text from
-// --ion-color-dark, which flips to near-white in the dark palette — white on
-// white (~1.2:1). Re-assert ink text on the light pill (kept, so it still
-// reads over photos): #1a1a1a on rgba(255,255,255,.95) ≈ 17:1 in both modes.
+// The light pills in the owner preview still paint a near-white surface, so
+// their text stays ink instead of inheriting the inverted body colour.
 :host-context(.ion-palette-dark) .restaurant-card .card-image .dist-badge,
 :host-context(.ion-palette-dark) .restaurant-card .card-image .badge {
   background: rgba(255, 255, 255, 0.95);
   color: #1a1a1a;
 }
 
-// Dark elevation only: lifted surface token + layered black shadow so cards
-// separate from the page. No geometry, hue or motion changes.
-:host-context(.ion-palette-dark) .restaurant-card {
-  background: var(--ion-color-light-tint);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.5),
-    0 12px 32px rgba(0, 0, 0, 0.45);
-}
-
-:host-context(.ion-palette-dark) .promo-card,
-:host-context(.ion-palette-dark) .owner-panel {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.5),
-    0 12px 32px rgba(0, 0, 0, 0.45);
-}
-
-:host-context(.ion-palette-dark) .owner-panel {
-  background: var(--ion-color-light-tint);
+:host-context(.ion-palette-dark) .tile-card .fav-btn ion-icon {
+  background: #f5f5f5;
+  color: #111;
 }
 
 /* ---------- Responsive ---------- */
-/*
- * .restaurant-list is a single full-width column, so on a tablet every card
- * stretched to the viewport under a 160px image. Above the phone breakpoint the
- * list becomes a capped two-column grid: each card gets a readable measure, and
- * rows line up because the card fills its grid cell.
- */
 @media (min-width: 768px) {
-  .restaurant-list {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
-    max-width: 720px;
-    margin: 0 auto;
-
-    /* The @for wraps each card in an .anim-fade-up div, and that wrapper is the
-       grid item. Without this the card only fills the width, not the row. */
-    > .anim-fade-up {
-      display: flex;
-    }
-
-    .restaurant-card {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      width: 100%;
-    }
-
-    .card-info {
-      flex: 1;
-    }
-
-    .skeleton-card {
-      height: 100%;
-    }
+  .places-grid {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
-/* ---------- Laptop / wide ---------- */
-// Landscape tablets showed a sparse 720px column: widen the shared Discover
-// caps so three cards fit, drop the image band to keep card proportion, and
-// let the craving strip settle on item edges instead of mid-word cutoffs.
-// Phone (<=768px) is untouched: everything here sits inside this query.
-@media (min-width: 1024px) {
-  .promo-section,
-  .categories-section,
-  .map-section,
-  .popular-section,
-  .owner-section,
-  .preview-section {
-    max-width: 960px;
-  }
-
-  .restaurant-list {
-    grid-template-columns: repeat(3, 1fr);
-    max-width: 960px;
-  }
-
-  .restaurant-card .card-image {
-    height: 140px;
-  }
-
-  .category-carousel {
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 16px;
-  }
-
-  .category-carousel .category-item {
-    scroll-snap-align: start;
-  }
-
-  .restaurant-card .card-image .initial-cover-wrap span {
-    font-size: 51px;
-  }
-
-  .header-brand .brand-name {
-    font-size: 20px;
-  }
-
-  .category-item .category-icon ion-icon {
-    font-size: 26px;
-  }
-
-  .promo-card .promo-icon ion-icon {
-    font-size: 24px;
-  }
-
-  .restaurant-card .card-info {
-    padding: 14px;
+@media (min-width: 1200px) {
+  .places-grid {
+    grid-template-columns: repeat(5, 1fr);
   }
 }
 
-/* ---------- Phone ---------- */
-// Phone-only density trim: every rule reuses a base selector above.
+/* Phone-only density trim. */
 @media (max-width: 767.98px) {
-  .header-brand .brand-logo {
-    width: 34px;
-    height: 34px;
-  }
-
-  .header-brand .brand-name {
-    font-size: 20px;
-  }
-
-  .category-item .category-icon {
-    width: 54px;
-    height: 54px;
-  }
-
-  .category-item .category-icon ion-icon {
-    font-size: 25px;
-  }
-
-  .promo-section .section-header h2,
-  .popular-section .section-header h2,
-  .map-section .section-header h2,
-  .preview-section .section-header h2 {
-    font-size: 16px;
-  }
-
   .map-container {
     height: 32vh;
     min-height: 230px;
+  }
+
+  .preview-section h2 {
+    font-size: 16px;
   }
 
   .restaurant-card .card-image {

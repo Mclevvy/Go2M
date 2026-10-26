@@ -8,15 +8,12 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  cafeOutline, chatbubbleEllipsesOutline, diceOutline, fastFoodOutline, fishOutline, flameOutline,
-  heart, heartOutline, iceCreamOutline, layersOutline, leafOutline, listOutline, locate, mapOutline,
-  notificationsOutline, optionsOutline, pizzaOutline, restaurantOutline, searchOutline,
-  sparklesOutline, star, starOutline, ticketOutline, timeOutline,
+  chatbubbleEllipsesOutline, heart, heartOutline, layersOutline, locate, notificationsOutline,
+  optionsOutline, restaurantOutline, searchOutline, star, starOutline, ticketOutline, timeOutline,
 } from 'ionicons/icons';
 import * as L from 'leaflet';
 
-import { Coords, CRAVING_ICON, CRAVINGS, MenuItem, Place } from '../models/place.model';
-import { FOOD_ICONS } from '../icons/food.icons';
+import { Coords, CRAVINGS, MenuItem, Place } from '../models/place.model';
 import { LoaderComponent } from '../components/loader/loader.component';
 import { LocationService } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
@@ -62,7 +59,6 @@ export class HomePage {
   readonly shown = signal<Place[]>([]);
 
   readonly cravings = CRAVINGS;
-  readonly cravingIcon = CRAVING_ICON;
   readonly activeCravings = signal<ReadonlySet<string>>(new Set());
   readonly maxPrice = signal(0); // 0 = any
   readonly maxDistance = signal(0); // metres, 0 = any
@@ -76,7 +72,7 @@ export class HomePage {
     this.maxDistance() === 0 ? 'Any distance' : `Within ${this.maxDistance() / 1000} km`);
   readonly openOnly = signal(false);
   readonly sort = signal<SortKey>('distance');
-  readonly view = signal<ViewKey>('map');
+  readonly view = signal<ViewKey>('list');
   /** Base map style. Satellite uses free Esri World Imagery (no key needed). */
   readonly mapStyle = signal<'streets' | 'satellite'>('satellite');
   readonly filtersOpen = signal(false);
@@ -151,12 +147,34 @@ export class HomePage {
     return groups;
   });
 
+  /** The one place the poster leads with: the first open-now pick. */
+  readonly pick = computed<Place | null>(() =>
+    this.isOwner() ? null : (this.sections().find(s => s.title === 'Open now')?.places[0] ?? this.shown()[0] ?? null));
+
+  readonly openCount = computed(() => this.shown().filter(p => p.openNow).length);
+
+  /** Numbered poster feed: the home sections, with Offers spliced in second. */
+  readonly feed = computed<{ title: string; places: Place[]; offers?: boolean }[]>(() => {
+    if (this.isOwner()) return [];
+    const offers: { title: string; places: Place[]; offers?: boolean } | null =
+      this.promoted().length > 0 ? { title: 'Offers', places: [], offers: true } : null;
+    const groups: { title: string; places: Place[]; offers?: boolean }[] =
+      this.sections().map(s => ({ title: s.title, places: s.places }));
+
+    // Filters flatten the sections; the flat list keeps offers, first.
+    if (!groups.length) {
+      const all = this.shown().length > 0 ? [{ title: 'All places', places: this.shown() }] : [];
+      return offers ? [offers, ...all] : all;
+    }
+
+    if (offers) groups.splice(1, 0, offers);
+    return groups;
+  });
+
   constructor() {
-    addIcons({ ...FOOD_ICONS,
-      cafeOutline, chatbubbleEllipsesOutline, diceOutline, fastFoodOutline, fishOutline, flameOutline,
-      heart, heartOutline, iceCreamOutline, layersOutline, leafOutline, listOutline, locate, mapOutline,
-      notificationsOutline, optionsOutline, pizzaOutline, restaurantOutline, searchOutline,
-      sparklesOutline, star, starOutline, ticketOutline, timeOutline,
+    addIcons({
+      chatbubbleEllipsesOutline, heart, heartOutline, layersOutline, locate, notificationsOutline,
+      optionsOutline, restaurantOutline, searchOutline, star, starOutline, ticketOutline, timeOutline,
     });
   }
 
@@ -349,10 +367,6 @@ export class HomePage {
     if (next === this.view()) return;
     this.view.set(next);
     this.refreshMapSize();
-  }
-
-  setViewToList() {
-    this.view.set('list');
   }
 
   openFilters() {

@@ -80,6 +80,15 @@
   --go2m-ink-success: #1b7a43;
   --go2m-ink-danger: #7a1010;
   --go2m-ink-info: #1f4fa8;
+
+  /* Poster surface: flat white, ink type, hairlines instead of shadows. */
+  --go2m-surface: #ffffff;
+  --go2m-text: #111111;
+  --go2m-text-muted: #6b6b6b;
+  --go2m-hairline: rgba(17, 17, 17, 0.12);
+  --go2m-gutter: 16px;
+  --go2m-radius: 2px;
+  --go2m-rule: #111111;
 }
 
 body {
@@ -177,4 +186,11 @@ body {
   --go2m-ink-success: #6fdd96;
   --go2m-ink-danger: #ff9a92;
   --go2m-ink-info: #8ab4ff;
+
+  /* Poster surface, inverted: near-black sheet, ink type, light hairlines. */
+  --go2m-surface: #0f0f10;
+  --go2m-text: #f5f5f5;
+  --go2m-text-muted: #a3a3a3;
+  --go2m-hairline: rgba(255, 255, 255, 0.16);
+  --go2m-rule: #f5f5f5;
 }
