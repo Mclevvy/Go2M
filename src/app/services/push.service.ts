@@ -3,7 +3,6 @@ import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { hmsGetToken } from './hms-push';
 
 // FCM never registers without google-services.json, and a waiter that never
 // settles would hang whoever awaits register().
@@ -21,14 +20,12 @@ export const PUSH_PERMISSION_RATIONALE =
 /**
  * Push device tokens for the current user, stored at users/{uid}/devices/{token}.
  *
- * FCM is tried first; on Huawei devices without Google Play Services it returns
- * no token, so HMS Push Kit is used as a fallback. The platform field tells the
- * Worker which push API to use per device.
+ * The token comes from FCM, which is also what the Worker sends through. A
+ * device that cannot reach FCM gets no token and stays bell-only.
  *
  * The bell (users/{uid}/notifications) carries every notification either way, so
  * every method here is best-effort: a failure warns once and never throws.
  */
-type PushPlatform = 'android' | 'huawei';
 
 @Injectable({ providedIn: 'root' })
 export class PushService {
@@ -43,7 +40,6 @@ export class PushService {
   readonly registerError = signal<string | null>(null);
 
   private token: string | null = null;
-  private platform: PushPlatform | null = null;
   private uid: string | null = null;
   private waiters: ((token: string | null) => void)[] = [];
 
@@ -59,7 +55,6 @@ export class PushService {
         const prev = this.token;
         const rotated = prev !== null && prev !== value;
         this.token = value;
-        this.platform = 'android';
         this.waiters.splice(0).forEach(resolve => resolve(value));
         if (rotated && prev && this.uid) {
           void this.remove(prev, this.uid);
@@ -73,8 +68,8 @@ export class PushService {
   }
 
   /** Prompt once (Android 13+), then store the token the plugin hands over.
-   *  FCM first; on Huawei (no GMS) fall back to HMS Push Kit. Never throws — the
-   *  outcome lands in `registered` / `registerError` / `bellOnly` for the UI. */
+   *  FCM only; a device that never delivers a token stays bell-only. Never throws
+   *  — the outcome lands in `registered` / `registerError` / `bellOnly` for the UI. */
   async register(uid: string): Promise<void> {
     this.registerError.set(null);
     try {
@@ -86,25 +81,21 @@ export class PushService {
       }
 
       // Tokens are never logged: the value can target the device.
-      const fcm = (await this.registration()) ?? this.token;
+      const token = (await this.registration()) ?? this.token;
 
-      // No FCM token within the timeout — on Huawei/GBox builds FCM either never
-      // fires or hands over an empty one. Permission is already granted, so HMS
-      // is tried straight away, without asking the user again.
-      const hms = fcm ? null : await hmsGetToken();
-
-      const token = fcm || hms;
+      // No FCM token within the timeout: a GBox/derived build without working
+      // Google Play Services may never fire the event or hand over an empty
+      // token. Permission is granted, so warn once and stay bell-only.
       if (!token) {
         this.registered.set(false);
         this.bellOnly.set(true);
         this.registerError.set('no-token');
-        console.warn('[push] register: neither FCM nor HMS produced a token, staying bell-only');
+        console.warn('[push] register: FCM produced no token, staying bell-only');
         return;
       }
 
       this.uid = uid;
       this.token = token;
-      this.platform = fcm ? 'android' : 'huawei';
       const stored = await this.write(token, uid);
       this.registered.set(stored);
       if (!stored) this.registerError.set('write-failed');
@@ -125,10 +116,9 @@ export class PushService {
     await this.register(uid);
   }
 
-  /** FCM or HMS issued a new token: rewrite the device doc so pushes follow the device. */
-  async refresh(token: string, uid: string, plat: PushPlatform = 'android'): Promise<void> {
+  /** FCM issued a new token: rewrite the device doc so pushes follow the device. */
+  async refresh(token: string, uid: string): Promise<void> {
     if (this.bellOnly()) return;
-    this.platform = plat;
     await this.write(token, uid);
   }
 
@@ -138,9 +128,7 @@ export class PushService {
     this.registered.set(false);
     this.registerError.set(null);
     const token = this.token;
-    const plat = this.platform;
     this.token = null;
-    this.platform = null;
     this.uid = null;
     if (!token) return;
     await this.remove(token, uid);
@@ -156,7 +144,7 @@ export class PushService {
   }
 
   async requestPermission(): Promise<'granted' | 'denied'> {
-    // Web has no FCM/HMS, and a denial is final for the session: never ask twice.
+    // Web has no FCM, and a denial is final for the session: never ask twice.
     if (!Capacitor.isNativePlatform() || this.bellOnly()) return 'denied';
     const { receive } = await PushNotifications.requestPermissions();
     if (receive === 'granted') return 'granted';
@@ -166,8 +154,7 @@ export class PushService {
   }
 
   private registration(): Promise<string | null> {
-    // '' means the plugin already fired with no token: waiting cannot improve it,
-    // so the HMS fallback gets its chance at once.
+    // '' means the plugin already fired with no token: waiting cannot improve it.
     if (this.token !== null) return Promise.resolve(this.token || null);
     return new Promise(resolve => {
       this.waiters.push(resolve);
@@ -180,7 +167,7 @@ export class PushService {
     try {
       await setDoc(doc(db, 'users', uid, 'devices', token), {
         token,
-        platform: this.platform ?? 'android',
+        platform: 'android',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

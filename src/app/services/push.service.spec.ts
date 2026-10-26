@@ -26,18 +26,12 @@ vi.mock('firebase/firestore', async importOriginal => {
 const plugin = vi.hoisted(() => ({
   isNative: true,
   granted: true,
-  hms: false,
-  hmsToken: '',
   requestPermissions: vi.fn(),
   listeners: {} as Record<string, (arg: any) => void>,
 }));
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => plugin.isNative },
-  registerPlugin: () => ({
-    isAvailable: async () => ({ value: plugin.hms }),
-    getToken: async () => ({ token: plugin.hmsToken }),
-  }),
 }));
 vi.mock('@capacitor/push-notifications', () => ({
   PushNotifications: {
@@ -75,8 +69,6 @@ describe('PushService', () => {
     fs.failWrites = false;
     plugin.isNative = true;
     plugin.granted = true;
-    plugin.hms = false;
-    plugin.hmsToken = '';
     plugin.listeners = {};
     plugin.requestPermissions.mockReset();
     plugin.requestPermissions.mockImplementation(async () => ({ receive: plugin.granted ? 'granted' : 'denied' }));
@@ -157,9 +149,8 @@ describe('PushService', () => {
     expect(fs.store.has('users/u1/devices/fcm-token-2')).toBe(false);
   });
 
-  it('falls back to HMS when FCM never delivers, without a second permission ask', async () => {
-    plugin.hms = true;
-    plugin.hmsToken = 'hms-token-1';
+  it('stays bell-only when FCM never delivers a token, without a second permission ask', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const push = await newService();
     vi.useFakeTimers();
 
@@ -167,11 +158,12 @@ describe('PushService', () => {
     await vi.advanceTimersByTimeAsync(15_000);
     await done;
 
-    expect(fs.store.has('users/u1/devices/hms-token-1')).toBe(true);
-    expect((fs.store.get('users/u1/devices/hms-token-1') as any).platform).toBe('huawei');
-    expect(push.registered()).toBe(true);
-    expect(push.registerError()).toBeNull();
+    expect(fs.store.size).toBe(0);
+    expect(push.bellOnly()).toBe(true);
+    expect(push.registered()).toBe(false);
+    expect(push.registerError()).toBe('no-token');
     expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join(' ')).toContain('FCM produced no token');
   });
 
   it('reregister retries a failed Firestore write at once and clears the error signal', async () => {

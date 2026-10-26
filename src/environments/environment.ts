@@ -19,7 +19,7 @@ export const environment = {
     publishableKey: 'sb_publishable_ObauBXhMh4m-WEMeY1hiEQ_y1DNQFVS',
     bucket: 'go2m-photos',
   },
-  // Cloudflare Worker that fans notify() out to FCM and Huawei Push Kit.
+  // Cloudflare Worker that fans notify() out to FCM.
   // Empty in dev: push is skipped silently and the bell carries everything.
   // HUMAN inserts the real staging/prod Worker URL after deploy (never a secret).
   pushWorkerUrl: 'https://go2m-push.fermanotifier2026.workers.dev',

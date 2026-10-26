@@ -148,10 +148,9 @@ const restFields = (data: Record<string, unknown>): Record<string, any> =>
   );
 
 /** Routes the upstream calls the Worker makes; records what it asked for. */
-function install(options: { devices?: { id: string; token: string; platform?: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any }; huaweiSend?: (token: string) => { status: number; body: any }; identity?: IdentityFixtures; ack?: AckFixtures; recount?: RecountFixtures; promote?: PromoteFixtures } = {}) {
+function install(options: { devices?: { id: string; token: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any }; identity?: IdentityFixtures; ack?: AckFixtures; recount?: RecountFixtures; promote?: PromoteFixtures } = {}) {
   const deleted: string[] = [];
   const messages: { token: string; title: string; body: string; data: any }[] = [];
-  const huaweiMessages: any[] = [];
   const tokenHeaders: (string | undefined)[] = [];
   const patches: { id: string; paths: string[]; values: Record<string, string>; precondition?: string }[] = [];
   const lookups: string[] = [];
@@ -310,7 +309,7 @@ function install(options: { devices?: { id: string; token: string; platform?: st
         return json(200, {
           documents: (options.devices ?? [{ id: TOKEN, token: TOKEN }]).map(d => ({
             name: `projects/${PROJECT}/databases/(default)/documents/users/${UID}/devices/${d.id}`,
-            fields: { token: { stringValue: d.token }, platform: { stringValue: d.platform ?? 'android' } },
+            fields: { token: { stringValue: d.token } },
           })),
         });
       }
@@ -321,21 +320,10 @@ function install(options: { devices?: { id: string; token: string; platform?: st
         const r = options.send?.(message.token) ?? { status: 200, body: { name: `projects/${PROJECT}/messages/1` } };
         return json(r.status, r.body);
       }
-      // Huawei OAuth client credentials
-      if (url.startsWith('https://oauth-login.cloud.huawei.com/oauth2/v3/token')) {
-        return json(200, { access_token: 'huawei-access-token', expires_in: 3600 });
-      }
-      // Huawei Push Kit send endpoint
-      if (url.startsWith('https://push-api.cloud.huawei.com/v1/')) {
-        const body = JSON.parse(init.body);
-        huaweiMessages.push(body);
-        const r = options.huaweiSend?.(body.message?.token?.[0]) ?? { status: 200, body: { code: '80000000', msg: 'success' } };
-        return json(r.status, r.body);
-      }
       throw new Error(`unexpected fetch ${method} ${url}`);
     }),
   );
-  return { deleted, messages, huaweiMessages, tokenHeaders, patches, lookups, conversations, ackWrites, recountWrites, promoteQueries, promoteCommits, inboxRequests, queries: () => queries, jwksFetches: () => jwksFetches };
+  return { deleted, messages, tokenHeaders, patches, lookups, conversations, ackWrites, recountWrites, promoteQueries, promoteCommits, inboxRequests, queries: () => queries, jwksFetches: () => jwksFetches };
 }
 
 /**
@@ -368,8 +356,6 @@ function env(over: Partial<Env> = {}): Env {
     PUSH_KV: new FakeKV(),
     FCM_PROJECT_ID: PROJECT,
     FCM_SERVICE_ACCOUNT_JSON: serviceAccount,
-    HUAWEI_APP_ID: 'test-huawei-app-id',
-    HUAWEI_APP_SECRET: 'test-huawei-app-secret',
     ALLOWED_ORIGINS: '',
     ...over,
   };
@@ -760,80 +746,6 @@ describe('POST /push payload limits', () => {
     expect(messages.map(m => m.token)).toEqual(['token-a', 'token-b']);
   });
 
-  it('sends to a Huawei device via the Huawei Push API, message envelope and string data', async () => {
-    const { huaweiMessages, deleted } = install({ devices: [{ id: 'h1', token: 'huawei-token-1', platform: 'huawei' }] });
-    const res = await post(push);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
-    expect(huaweiMessages).toHaveLength(1);
-    // Push Kit requires everything under `message` and `data` as a JSON string.
-    const sent = huaweiMessages[0];
-    expect(sent.message.token).toEqual(['huawei-token-1']);
-    expect(sent.message.android.notification).toEqual({ title: TITLE, body: BODY });
-    expect(typeof sent.message.android.data).toBe('string');
-    expect(JSON.parse(sent.message.android.data)).toEqual({ kind: 'review', link: LINK });
-    expect(sent.validate_only).toBe(false);
-    expect(deleted).toEqual([]); // 80000000: delivered, token kept
-  });
-
-  it('classifies by the top-level code: structure errors fail, all-tokens-invalid prunes', async () => {
-    const devices = [{ id: 'h1', token: 'huawei-token-1', platform: 'huawei' }];
-    const reply = (status: number, code: string) => install({ devices, huaweiSend: () => ({ status, body: { code, msg: 'x' } }) });
-
-    // A non-OK HTTP is a failure even when the code claims success.
-    const httpFailure = reply(500, '80000000');
-    expect(await (await post(push)).json()).toEqual({ sent: 0, pruned: 0 });
-    expect(httpFailure.deleted).toEqual([]);
-
-    // 80100003 is a malformed message: never delete a device for it.
-    const structure = reply(400, '80100003');
-    expect(await (await post(push)).json()).toEqual({ sent: 0, pruned: 0 });
-    expect(structure.deleted).toEqual([]);
-
-    // 80300007 is "all tokens are invalid": the only dead-token code.
-    const invalid = reply(200, '80300007');
-    expect(await (await post(push)).json()).toEqual({ sent: 0, pruned: 1 });
-    expect(invalid.deleted).toHaveLength(1);
-    expect(invalid.deleted[0]).toContain(`/users/${UID}/devices/h1`);
-  });
-
-  it('sends to both FCM and Huawei devices in the same batch', async () => {
-    const { messages, huaweiMessages } = install({
-      devices: [
-        { id: 'f1', token: 'fcm-token-1', platform: 'android' },
-        { id: 'h1', token: 'huawei-token-1', platform: 'huawei' },
-      ],
-    });
-    const res = await post(push);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sent: 2, pruned: 0 });
-    expect(messages).toHaveLength(1);
-    expect(huaweiMessages).toHaveLength(1);
-  });
-
-  it('sends via FCM when the Huawei secrets are unset (Huawei abandoned)', async () => {
-    const { messages, huaweiMessages } = install();
-    const res = await post(push, { HUAWEI_APP_ID: '', HUAWEI_APP_SECRET: '' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
-    expect(messages).toEqual([{ token: TOKEN, notification: { title: TITLE, body: BODY }, data: { kind: 'review', link: LINK }, android: { priority: 'high' } }]);
-    expect(huaweiMessages).toEqual([]);
-  });
-
-  it('skips huawei devices (no send, no prune) when the Huawei secrets are unset', async () => {
-    const { messages, huaweiMessages, deleted } = install({
-      devices: [
-        { id: 'f1', token: 'fcm-token-1', platform: 'android' },
-        { id: 'h1', token: 'huawei-token-1', platform: 'huawei' },
-      ],
-    });
-    const res = await post(push, { HUAWEI_APP_ID: '', HUAWEI_APP_SECRET: '' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sent: 1, pruned: 0 });
-    expect(messages.map(m => m.token)).toEqual(['fcm-token-1']);
-    expect(huaweiMessages).toEqual([]); // skipped, not failed, not pruned
-    expect(deleted).toEqual([]);
-  });
 });
 
 describe('POST /identity', () => {
@@ -1370,12 +1282,12 @@ describe('POST /promote', () => {
     expect(messages[0]).toMatchObject({ notification: { title: promo.title, body: promo.body }, data: { kind: 'promotion', link: `/tabs/place/${OWNER}` } });
   });
 
-  it('pushes to one non-Huawei device per fan and leaves the rest untouched', async () => {
-    const { messages, huaweiMessages, deleted } = install({
+  it('pushes to one device per fan and leaves the rest untouched', async () => {
+    const { messages, deleted } = install({
       devices: [
-        { id: 'android-a', token: 'android-a', platform: 'android' },
-        { id: 'huawei-a', token: 'huawei-a', platform: 'huawei' },
-        { id: 'android-b', token: 'android-b', platform: 'android' },
+        { id: 'android-a', token: 'android-a' },
+        { id: 'android-b', token: 'android-b' },
+        { id: 'android-c', token: 'android-c' },
       ],
       promote: { fans: ['fan-a'] },
     });
@@ -1383,9 +1295,8 @@ describe('POST /promote', () => {
     const res = await promote(promo);
 
     expect(await res.json()).toEqual({ recipients: 1, sent: 1, pruned: 0, truncated: false });
-    expect(messages.map(m => m.token)).toEqual(['android-a']); // the first non-Huawei device only
-    expect(huaweiMessages).toEqual([]); // dormant: no HMS call
-    expect(deleted).toEqual([]); // the Huawei doc is neither sent nor pruned
+    expect(messages.map(m => m.token)).toEqual(['android-a']); // the first device only
+    expect(deleted).toEqual([]);
   });
 
   it('truncates at MAX_FANS (21 rows prove there are more) and flags it', async () => {

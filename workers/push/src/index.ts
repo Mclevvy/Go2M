@@ -1,11 +1,10 @@
 /**
- * POST /push — FCM + Huawei Push Kit sender for go2m-71c83.
+ * POST /push — FCM sender for go2m-71c83.
  *
  * Verifies the caller's Firebase ID token against Google's JWKS, loads the
  * recipient's device docs from Firestore REST, sends one push per device via
- * FCM HTTP v1 (platform 'android') or Huawei Push Kit (platform 'huawei'),
- * and prunes the dead ones. Nothing logged here may carry a token, a message
- * body or the recipient — codes and statuses only.
+ * FCM HTTP v1, and prunes the dead ones. Nothing logged here may carry a token,
+ * a message body or the recipient — codes and statuses only.
  *
  * POST /identity — the restaurant side resolves the real name/photo behind its
  * own conversation ids: users/{uid}.fullName for the name, the Firebase Auth
@@ -31,8 +30,7 @@
  * codes only.
  *
  * Secrets (never in the repo): FCM_SERVICE_ACCOUNT_JSON and FCM_PROJECT_ID are
- * required. HUAWEI_APP_ID and HUAWEI_APP_SECRET are optional and dormant: with
- * either unset, huawei-platform devices are skipped (not sent, not pruned).
+ * required.
  */
 
 export interface KVBinding {
@@ -44,8 +42,6 @@ export interface Env {
   PUSH_KV: KVBinding;
   FCM_PROJECT_ID: string;
   FCM_SERVICE_ACCOUNT_JSON: string;
-  HUAWEI_APP_ID: string;
-  HUAWEI_APP_SECRET: string;
   ALLOWED_ORIGINS: string;
 }
 
@@ -65,8 +61,6 @@ const LIMITS: [string, number][] = [
 
 /** FCM considers these statuses a dead token: stop sending, prune the doc. */
 const FCM_DEAD = new Set(['UNREGISTERED', 'NOT_FOUND', 'REGISTRATION_TOKEN_NOT_REGISTERED']);
-/** Huawei Push Kit's "all tokens are invalid": the only code that may prune a device. */
-const HUAWEI_DEAD = new Set(['80300007']); // structure/expiry errors must never delete a device
 
 const JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const SCOPES = 'https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit';
@@ -197,45 +191,19 @@ async function accessToken(env: Env): Promise<string> {
 
 const bearer = async (env: Env) => ({ Authorization: `Bearer ${await accessToken(env)}` });
 
-// ---------- Huawei OAuth (client credentials) ----------
-
-const huaweiTokens = new Map<string, { token: string; until: number }>();
-
-async function huaweiAccessToken(env: Env): Promise<string> {
-  const cached = huaweiTokens.get(env.HUAWEI_APP_ID);
-  if (cached && cached.until > Date.now() + 60_000) return cached.token;
-
-  const res = await fetch('https://oauth-login.cloud.huawei.com/oauth2/v3/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'client_credentials',
-      client_secret: env.HUAWEI_APP_SECRET,
-      client_id: env.HUAWEI_APP_ID,
-    }).toString(),
-  });
-  if (!res.ok) throw new Error(`huawei_oauth_http_${res.status}`);
-  const { access_token, expires_in } = (await res.json()) as { access_token: string; expires_in?: number };
-  const until = (Math.floor(Date.now() / 1000) + (expires_in ?? 3600)) * 1000;
-  huaweiTokens.set(env.HUAWEI_APP_ID, { token: access_token, until });
-  return access_token;
-}
-
-const huaweiBearer = async (env: Env) => ({ Authorization: `Bearer ${await huaweiAccessToken(env)}` });
-
 // ---------- Firestore REST ----------
 
 const FIRESTORE = 'https://firestore.googleapis.com/v1';
 const DOCS = (env: Env) => `projects/${env.FCM_PROJECT_ID}/databases/(default)/documents`;
 const deviceCollection = (env: Env, uid: string) => `${FIRESTORE}/${DOCS(env)}/users/${enc(uid)}/devices`;
 
-async function listDevices(env: Env, uid: string): Promise<{ id: string; token: string; platform: string }[]> {
+async function listDevices(env: Env, uid: string): Promise<{ id: string; token: string }[]> {
   const res = await fetch(`${deviceCollection(env, uid)}?pageSize=${PAGE}`, { headers: await bearer(env) });
   if (!res.ok) throw new Error(`devices_http_${res.status}`);
   const { documents = [] } = (await res.json()) as { documents?: any[] };
   if (documents.length >= PAGE) throw new Error('too_many_devices');
   return documents
-    .map(doc => ({ id: String(doc.name ?? '').split('/').pop() ?? '', token: doc.fields?.token?.stringValue, platform: doc.fields?.platform?.stringValue ?? 'android' }))
+    .map(doc => ({ id: String(doc.name ?? '').split('/').pop() ?? '', token: doc.fields?.token?.stringValue }))
     .filter(device => device.id && device.token);
 }
 
@@ -645,45 +613,6 @@ async function fcmError(res: Response): Promise<{ status: string; code: string }
   return { status: typeof error.status === 'string' ? error.status : 'UNKNOWN', code };
 }
 
-// ---------- Huawei Push Kit ----------
-
-const HUAWEI_PUSH = (appId: string) => `https://push-api.cloud.huawei.com/v1/${appId}/messages:send`;
-
-async function huaweiSend(env: Env, device: { token: string }, payload: any): Promise<'sent' | 'dead' | 'failed'> {
-  let res: Response;
-  try {
-    res = await fetch(HUAWEI_PUSH(env.HUAWEI_APP_ID), {
-      method: 'POST',
-      headers: { ...(await huaweiBearer(env)), 'content-type': 'application/json' },
-      body: JSON.stringify({
-        validate_only: false,
-        message: {
-          token: [device.token],
-          android: {
-            notification: { title: payload.title, body: payload.body },
-            // Push Kit requires data as a JSON string, not an object.
-            data: JSON.stringify({ kind: payload.kind, link: payload.link }),
-          },
-        },
-      }),
-    });
-  } catch (e) {
-    console.warn('[push] huawei unreachable', codeOf(e));
-    return 'failed';
-  }
-  const code = await huaweiError(res);
-  if (res.ok && code === '80000000') return 'sent';
-  if (HUAWEI_DEAD.has(code)) return 'dead';
-  console.warn('[push] huawei send failed', res.status, code);
-  return 'failed';
-}
-
-/** Huawei answers { code, msg, requestId } at the top level; 'UNKNOWN' when unparseable. */
-async function huaweiError(res: Response): Promise<string> {
-  const body = ((await res.json().catch(() => ({}))) as any) ?? {};
-  return typeof body.code === 'string' ? body.code : 'UNKNOWN';
-}
-
 // ---------- rating recount ----------
 
 const CAP_RECOUNT = 60; // recounts per authenticated caller per hour
@@ -920,11 +849,11 @@ async function promote(request: Request, env: Env, origin: string): Promise<Resp
   let pruned = 0;
   for (let i = 0; i < fans.length; i += FAN_SLICE) {
     await Promise.all(fans.slice(i, i + FAN_SLICE).map(async uid => {
-      let devices: { id: string; token: string; platform: string }[];
+      let devices: { id: string; token: string }[];
       try {
-        // One target per fan: a 300-doc page must never become 300 sends. Huawei
-        // is dormant here like in /push: skipped, not sent, not pruned.
-        devices = (await listDevices(env, uid)).filter(d => d.platform !== 'huawei').slice(0, 1);
+        // One target per fan: a 300-doc page must never become 300 sends, and one
+        // push target per fan keeps a 20-fan request inside the free-plan budget.
+        devices = (await listDevices(env, uid)).slice(0, 1);
       } catch (e) {
         console.warn('[promote] device load failed', safeCode(e));
         return;
@@ -1016,7 +945,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (!(await consume(env.PUSH_KV, `push:${uid}`, CAP))) return json(429, { error: 'rate_limited' }, origin);
 
-  let devices: { id: string; token: string; platform: string }[];
+  let devices: { id: string; token: string }[];
   try {
     devices = await listDevices(env, uid);
   } catch (e) {
@@ -1024,26 +953,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json(500, { error: 'upstream' }, origin);
   }
 
-  // Split by platform so each device gets the push API it can actually receive.
-  // Huawei stays dormant until both of its secrets exist; without them its
-  // devices are skipped — not sent, not failed, not pruned.
-  const huawei = devices.filter(d => d.platform === 'huawei');
-  const huaweiReady = Boolean(env.HUAWEI_APP_ID && env.HUAWEI_APP_SECRET);
-  if (!huaweiReady && huawei.length) console.warn('[push] huawei secrets unset, skipped huawei devices', huawei.length);
-  const fcmDevices = devices.filter(d => d.platform !== 'huawei');
-  const huaweiDevices = huaweiReady ? huawei : [];
-
   let sent = 0;
   let pruned = 0;
-  for (const device of fcmDevices) {
+  for (const device of devices) {
     const outcome = await fcmSend(env, device, payload);
-    if (outcome === 'sent') sent++;
-    else if (outcome === 'dead') {
-      try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[push] prune failed', safeCode(e)); }
-    }
-  }
-  for (const device of huaweiDevices) {
-    const outcome = await huaweiSend(env, device, payload);
     if (outcome === 'sent') sent++;
     else if (outcome === 'dead') {
       try { await deleteDevice(env, uid, device.id); pruned++; } catch (e) { console.warn('[push] prune failed', safeCode(e)); }

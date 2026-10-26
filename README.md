@@ -47,7 +47,7 @@ Worker `go2m-push` (see `workers/push/wrangler.toml`). All routes require a veri
 
 | Route | Purpose |
 |---|---|
-| `POST /push` | Sends one push per device via FCM (Android/GMS) or Huawei Push Kit, loads recipient device docs from Firestore REST, prunes dead tokens. |
+| `POST /push` | Sends one push per device via FCM (Android/GMS), loads recipient device docs from Firestore REST, prunes dead tokens. |
 | `POST /identity` | Resolves the real name/photo behind the restaurant's own conversation ids, on the owner's behalf, using the service account. |
 | `POST /reservation-ack` | Writes the restaurant's one thank-you message into the reservation thread with the service account (client rules cannot do it). Best-effort: skips are `200 { sent: false }`. |
 | `POST /recount-rating` | Recomputes a restaurant's `rating`/`ratingCount` from the reviews — clients may not write the aggregate. |
@@ -90,7 +90,6 @@ Required secrets (set with `npx wrangler secret put`, never in the repo; also in
   ```
 
   A malformed secret makes every route that uses Firestore/FCM return 500 `upstream`.
-- `HUAWEI_APP_ID`, `HUAWEI_APP_SECRET` (optional) — without them, Huawei devices are skipped
 
 KV binding: `PUSH_KV` (hourly push counters per user), declared in `wrangler.toml`.
 
