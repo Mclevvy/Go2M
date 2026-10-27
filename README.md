@@ -6,7 +6,7 @@ Go2M is a cross-platform (mobile-first) restaurant discovery app: customers brow
 
 ## Local setup
 
-The repo is developed on Node 25 with Angular CLI 22 (`@angular/build`). Use a current Node version; older LTS lines may fail the build.
+The repo targets Node 24 LTS (24.15+) with Angular CLI 22 (`@angular/build`). `.nvmrc` pins the major for `nvm`/`fnm`; `package.json#engines` records Angular's supported range (`^22.22.3 || ^24.15.0 || >=26.0.0`). Node 20 is not supported.
 
 ```bash
 npm ci
@@ -16,7 +16,9 @@ npm test        # ng test (watch mode); for CI: npx ng test --watch=false
 npm run lint    # ng lint (angular-eslint)
 ```
 
-`ng test` runs vitest via the `@angular/build:unit-test` builder (see `angular.json`).
+`ng test` runs vitest via the `@angular/build:unit-test` builder (see `angular.json`). Specs run with `isolate: true` so each file gets a fresh module graph; `admin.service.spec.ts` depends on that for its `vi.mock('firebase/firestore')`.
+
+See `CONTRIBUTING.md` for branch, commit, and PR conventions, and `AGENTS.md` for AI-assisted workflows.
 
 ## Firebase
 
@@ -114,7 +116,7 @@ The Android project is committed. A machine still needs its own `android/app/goo
 
 Two separate pipelines:
 
-- Angular app specs: `src/**/*.spec.ts` via `ng test` (vitest, `src/test-setup.ts`).
+- Angular app specs: `src/**/*.spec.ts` via `ng test` (vitest, `src/test-setup.ts`). Isolation is enabled in `angular.json`; keep it on.
 - Worker suite: `workers/push/src/index.test.ts` via `npx vitest run` from `workers/push/`, with its own `vitest.config.ts`.
 
 ## Deploy status

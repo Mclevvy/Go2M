@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Design specs
+    url: https://github.com/Mclevvy/Go2M/tree/master/docs/superpowers/specs
+    about: Read the existing feature designs before proposing a large change.
+  - name: Security report
+    url: https://github.com/Mclevvy
+    about: Do not file a public issue for a vulnerability; contact the repository owner privately.
