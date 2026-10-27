@@ -256,15 +256,6 @@ ion-content {
   cursor: pointer;
 }
 
-.sec-count {
-  flex: none;
-  color: var(--go2m-text-muted);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* ---------- Shelf (sections()[0]) ---------- */
 .hshelf {
   display: flex;
@@ -459,41 +450,35 @@ ion-content {
   padding: 6px var(--go2m-gutter) 0;
 }
 
-/* ---------- Floating map pill ---------- */
-.map-fab {
-  left: 50%;
-  bottom: 86px;
-  z-index: 10;
-  margin: 0;
-  height: 44px;
-  transform: translateX(-50%);
-  --background: #fff;
-  --color: var(--go2m-text);
-  --border-radius: 22px;
-  --border-width: 1px;
-  --border-style: solid;
-  --border-color: #ddd;
-  --box-shadow: var(--go2m-shadow-2);
-  --padding-start: 16px;
-  --padding-end: 16px;
+/* ---------- Map toggle (in flow, directly above the map) ---------- */
+.map-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 var(--go2m-gutter);
+  border-bottom: 1px solid var(--go2m-hairline);
+}
+
+.map-stats {
+  color: var(--go2m-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-toggle {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ion-color-primary);
+  font-family: inherit;
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-
-  .map-fab-icon {
-    margin-inline-end: 7px;
-    font-size: 16px;
-  }
-
-  .map-fab-dot {
-    display: none;
-    margin-inline-end: 6px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--go2m-red-solid);
-  }
+  cursor: pointer;
 }
 
 /* ---------- Footer band ---------- */
@@ -556,6 +541,7 @@ ion-content {
 .filter-btn:focus-visible,
 .crail-item:focus-visible,
 .sec-see:focus-visible,
+.map-toggle:focus-visible,
 .tile-open:focus-visible,
 .tile-card .fav-btn:focus-visible,
 .offer-tile:focus-visible,
@@ -565,16 +551,11 @@ ion-content {
   outline-offset: 2px;
 }
 
-.map-fab::part(native):focus-visible {
-  outline: 2px solid var(--ion-color-primary);
-  outline-offset: 2px;
-}
-
 /* ---------- Map (mounted, sized for list mode) ---------- */
 .map-container {
   height: 38vh;
   min-height: 260px;
-  margin: 0 var(--go2m-gutter);
+  margin: 8px var(--go2m-gutter) 0;
   border-radius: var(--go2m-radius);
   overflow: hidden;
   position: relative;
@@ -891,33 +872,12 @@ ion-content {
     column-gap: 14px;
     row-gap: 12px;
   }
-
-  .map-fab {
-    left: auto;
-    right: 14px;
-    transform: none;
-    --background: #000;
-    --color: #fff;
-    --border-width: 0;
-
-    .map-fab-icon {
-      display: none;
-    }
-
-    .map-fab-dot {
-      display: block;
-    }
-  }
 }
 
 /* ---------- Responsive ---------- */
 @media (min-width: 768px) {
   .all-grid {
     grid-template-columns: repeat(3, 1fr);
-  }
-
-  .map-fab {
-    bottom: 92px;
   }
 }
 

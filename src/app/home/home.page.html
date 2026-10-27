@@ -127,6 +127,15 @@
     }
 
     <!-- Map stays mounted so Leaflet keeps its size; hidden in list mode -->
+    <div class="map-bar">
+      <span class="map-stats" aria-live="polite">{{ shown().length }} nearby · {{ openCount() }} open</span>
+      <button type="button" class="map-toggle" aria-controls="map"
+              [attr.aria-expanded]="view() === 'map'"
+              (click)="setView(view() === 'list' ? 'map' : 'list')">
+        {{ view() === 'list' ? 'Map' : 'List' }}
+      </button>
+    </div>
+
     <div class="map-container anim-fade-in" [class.hidden]="view() === 'list'">
       <div #mapEl id="map"></div>
       <ion-button class="layers-btn" size="small" shape="round" color="light" (click)="toggleMapStyle()"
@@ -188,7 +197,6 @@
       <section class="all-block" #allPlaces>
         <div class="sec-head">
           <h2 class="sec-title">All places</h2>
-          <span class="sec-count" aria-live="polite">{{ shown().length }} nearby · {{ openCount() }} open</span>
         </div>
         <div class="all-grid">
           @for (p of shown(); track p.id) {
@@ -205,15 +213,6 @@
       <p class="footer-count">{{ shown().length }} places · updated just now</p>
     </div>
   </div>
-
-  <ion-button class="map-fab" slot="fixed" aria-controls="map"
-              [attr.aria-expanded]="view() === 'map'"
-              [attr.aria-label]="view() === 'list' ? 'Show map' : 'Show list'"
-              (click)="setView(view() === 'list' ? 'map' : 'list')">
-    <ion-icon class="map-fab-icon" name="map-outline" aria-hidden="true"></ion-icon>
-    <span class="map-fab-dot" aria-hidden="true"></span>
-    {{ view() === 'list' ? 'Map' : 'List' }}
-  </ion-button>
 
   <ng-template #card let-p>
     <div class="tile-card pressable">

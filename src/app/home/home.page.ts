@@ -9,7 +9,7 @@ import {
 import { addIcons } from 'ionicons';
 import {
   cafeOutline, chatbubbleEllipsesOutline, fastFoodOutline, fishOutline, heart, heartOutline,
-  iceCreamOutline, layersOutline, leafOutline, locate, mapOutline, notificationsOutline,
+  iceCreamOutline, layersOutline, leafOutline, locate, notificationsOutline,
   optionsOutline, pizzaOutline, restaurantOutline, searchOutline, star, starOutline,
   ticketOutline, timeOutline,
 } from 'ionicons/icons';
@@ -157,7 +157,7 @@ export class HomePage {
   constructor() {
     addIcons({
       cafeOutline, chatbubbleEllipsesOutline, fastFoodOutline, fishOutline, heart, heartOutline,
-      iceCreamOutline, layersOutline, leafOutline, locate, mapOutline, notificationsOutline,
+      iceCreamOutline, layersOutline, leafOutline, locate, notificationsOutline,
       optionsOutline, pizzaOutline, restaurantOutline, searchOutline, star, starOutline,
       ticketOutline, timeOutline,
       ...FOOD_ICONS,

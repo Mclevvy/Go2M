@@ -91,7 +91,6 @@
   --go2m-radius: 2px;
   --go2m-radius-card: 12px;
   --go2m-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08);
-  --go2m-shadow-2: 0 6px 14px rgba(0, 0, 0, 0.14);
   /* Red surfaces that carry white text: white on #da291c is 4.87:1. */
   --go2m-red-solid: var(--ion-color-primary);
 }
@@ -200,7 +199,6 @@ body {
   --go2m-hairline: rgba(255, 255, 255, 0.16);
   --go2m-radius-card: 8px;
   --go2m-shadow-1: none;
-  --go2m-shadow-2: 0 6px 14px rgba(0, 0, 0, 0.5);
   /* Pinned: --ion-color-primary is #f2544a here, which white text fails on. */
   --go2m-red-solid: #da291c;
 }
