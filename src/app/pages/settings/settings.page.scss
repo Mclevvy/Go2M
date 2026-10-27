@@ -145,6 +145,28 @@ h2 { margin: 22px 0 8px; font-size: 1rem; font-weight: 700; }
 
 @media (max-width: 767px) {
   .shell { flex-direction: column; }
-  .side { flex-direction: row; width: auto; overflow-x: auto; border-right: 0; }
-  .side button { white-space: nowrap; }
+
+  // Same trap as admin: auto inline margins stop the flex stretch and the
+  // content collapses to a narrow centred column.
+  .main {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    padding: 12px 14px;
+  }
+
+  .side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+  }
+
+  .side button {
+    min-width: 0;
+    min-height: 44px;
+    white-space: nowrap;
+  }
 }

@@ -152,14 +152,29 @@
 @media (max-width: 767px) {
   .shell { flex-direction: column; }
 
+  // Column flex + auto inline margins kills the stretch, so .main shrank to
+  // its content width and sat centred (Categories rendered as a narrow column).
+  .main {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    padding: 12px 14px;
+  }
+
+  // Four sections in one nowrap row clipped "System"; 2x2 keeps all visible.
   .side {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
     width: auto;
-    overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid rgba(43, 33, 24, 0.08);
 
-    button { white-space: nowrap; }
+    button {
+      min-width: 0;
+      min-height: 44px;
+      white-space: nowrap;
+    }
   }
 }
 
