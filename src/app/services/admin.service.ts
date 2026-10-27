@@ -138,6 +138,10 @@ export class AdminService {
    * can read — invisible afterwards and impossible for anyone else to clear.
    */
   async deleteReview(path: string) {
+    // A review path is restaurants/{rid}/reviews/{uid}, four segments exactly.
+    // A report's reviewId is owner-supplied, so a "/" in it used to retarget
+    // this delete at a revision document instead of the review.
+    if (path.split('/').length !== 4) throw new Error(`[admin] refusing to delete ${path}`);
     try {
       const snap = await getDocs(collection(db, `${path}/revisions`));
       for (const d of snap.docs) await deleteDoc(d.ref);

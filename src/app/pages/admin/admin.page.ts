@@ -119,8 +119,10 @@ export class AdminPage implements OnInit {
           ]);
           if (reviews.status === 'fulfilled') this.reviews.set(reviews.value);
           if (reviewReports.status === 'fulfilled') this.reviewReports.set(reviewReports.value);
+          if (reviews.status === 'rejected') console.error('[admin] reviews list failed', reviews.reason);
+          if (reviewReports.status === 'rejected') console.error('[admin] report queue failed', reviewReports.reason);
           const failed = [
-            reviews.status === 'rejected' ? 'review history' : '',
+            reviews.status === 'rejected' ? 'reviews list' : '',
             reviewReports.status === 'rejected' ? 'report queue' : '',
           ].filter(Boolean);
           if (failed.length) {

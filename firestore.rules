@@ -653,6 +653,18 @@ service cloud.firestore {
       }
     }
 
+    // -------------------------------------------------- collection group reads
+    // A collection group query is authorised against the collection group, not
+    // the parent path, so the nested /restaurants/{rid}/reviews/{authorUid}
+    // rule does not cover it: the admin reviews list and the dashboard review
+    // count were both denied here and reported as "check the rules". Rules v2
+    // needs the recursive wildcard for this. List only, and admin only: a
+    // customer reads one restaurant's reviews, never the whole platform's.
+
+    match /{path=**}/reviews/{reviewId} {
+      allow list: if isAdmin();
+    }
+
     // ---------------------------------------------------------------- reports
 
     match /reports/{id} {
@@ -672,9 +684,6 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       // No update for the reporter: only admins triage, so a reporter cannot
       // resolve their own report.
-      allow read, update, delete: if isAdmin();
-
-      // Only admins triage reports, so a reporter cannot resolve their own.
       allow read, update, delete: if isAdmin();
     }
 
@@ -704,6 +713,9 @@ service cloud.firestore {
         && request.resource.data.detail.size() <= 1000
         && request.resource.data.reviewId is string
         && request.resource.data.reviewId.size() <= 128
+        // The review document id IS the author uid, so a report may only name
+        // that id: a path fragment here would retarget the admin's delete.
+        && request.resource.data.reviewId == request.resource.data.authorId
         && request.resource.data.authorName is string
         && request.resource.data.authorName.size() <= 80
         && request.resource.data.restaurantName is string
