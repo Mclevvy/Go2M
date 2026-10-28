@@ -1,0 +1,118 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:560px;height:1280px;overflow:hidden}
+body{background:#fff;color:#111;font-family:"Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
+.phone{width:400px;height:1200px;border:2px solid #111;border-radius:30px;overflow:hidden;background:#fff;position:relative;display:flex;flex-direction:column}
+.status{height:26px;flex:0 0 26px;display:flex;justify-content:space-between;align-items:center;padding:0 20px;font-size:11px}
+.cover{height:170px;flex:0 0 170px;background:#e9e6e3;border-bottom:1px solid #c9c4bf;position:relative}
+.cover:before,.cover:after{content:"";position:absolute;left:0;top:0;width:100%;height:100%;background:linear-gradient(to top right,transparent 49.6%,#c9c4bf 49.6%,#c9c4bf 50.4%,transparent 50.4%)}
+.cover:after{background:linear-gradient(to bottom right,transparent 49.6%,#c9c4bf 49.6%,#c9c4bf 50.4%,transparent 50.4%)}
+.cico{position:absolute;z-index:2;width:32px;height:32px;border-radius:50%;background:#fff;border:1px solid #c9c4bf;display:flex;align-items:center;justify-content:center;font-size:18px}
+.body{padding:0 16px}
+.ident{display:flex;gap:10px;align-items:center;margin:12px 0 10px}
+.logo{width:56px;height:56px;border-radius:10px;background:#f7f7f7;border:1.5px solid #111;flex:0 0 56px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:#da291c}
+.name{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.sub{font-size:11.5px;color:#555;margin-top:3px}
+.rate{margin-left:auto;text-align:right;font-size:11px;color:#555}
+.rate b{display:block;font-size:16px;color:#111}
+.rate .s{color:#da291c}
+.actions{display:flex;gap:8px;margin-bottom:12px}
+.act{flex:1;height:38px;border:1.5px solid #111;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11.5px;gap:5px}
+.act.primary{background:#da291c;border-color:#da291c;color:#fff;font-weight:600}
+.info{border:1px solid #e2ded9;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.irow{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#333;padding:4px 0}
+.sq{width:12px;height:12px;border:1.3px solid #8a8178;border-radius:3px;flex:0 0 12px}
+.ok{color:#1b7f3b;font-weight:600}
+.minimap{height:86px;border:1px solid #c9c4bf;border-radius:8px;margin-top:8px;position:relative;overflow:hidden;background-color:#f7f7f7;background-image:linear-gradient(#eceae7 1px,transparent 1px),linear-gradient(90deg,#eceae7 1px,transparent 1px);background-size:28px 28px}
+.pin{position:absolute;left:150px;top:30px;width:14px;height:14px;background:#da291c;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 8px}
+.sec h3{font-size:13px;letter-spacing:.02em;text-transform:uppercase}
+.sec span{font-size:11px;color:#da291c}
+.item{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #efebe7}
+.ithumb{width:48px;height:48px;border-radius:8px;background:#e9e6e3;border:1px solid #c9c4bf;flex:0 0 48px}
+.item .t{flex:1;font-size:12.5px;font-weight:600}
+.item .p{font-size:12px;color:#555}
+.rev{border:1px solid #e2ded9;border-radius:12px;padding:10px;margin-bottom:9px}
+.rhead{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ava{width:30px;height:30px;border-radius:50%;background:#e9e6e3;border:1px solid #c9c4bf;flex:0 0 30px}
+.rname{font-size:12px;font-weight:600}
+.rstars{font-size:12px;color:#da291c;letter-spacing:1px}
+.rmeta{font-size:10.5px;color:#717171;margin-top:1px}
+.tags{display:flex;gap:5px;margin:6px 0}
+.tg{font-size:10px;border:1px solid #c9c4bf;border-radius:999px;padding:2px 7px;color:#333}
+.lines .ln{height:7px;background:#dedad5;border-radius:3px;margin-top:5px}
+.reply{margin-top:8px;background:#f7f7f7;border-left:3px solid #111;border-radius:0 8px 8px 0;padding:8px 10px;font-size:10.5px;color:#333}
+.reply b{font-size:10.5px}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:300px;background:#fff;border-top:1px solid #cfc9c3;border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);padding:10px 18px 14px;z-index:5}
+.grab{width:44px;height:4px;border-radius:2px;background:#cfc9c3;margin:0 auto 10px}
+.sheet h4{font-size:14px;margin-bottom:8px;letter-spacing:.01em}
+.bigstars{font-size:24px;letter-spacing:6px;color:#da291c;margin-bottom:10px}
+.bigstars i{color:#d9d5d1;font-style:normal}
+.arow{display:flex;align-items:center;gap:10px;font-size:11px;color:#444;margin-bottom:6px}
+.arow .lbl{width:52px}
+.dots{display:flex;gap:6px}
+.d{width:12px;height:12px;border-radius:50%;border:1.3px solid #8a8178}
+.d.on{background:#111;border-color:#111}
+.sheet .tags{margin:8px 0}
+.ta{border:1px solid #c9c4bf;border-radius:8px;padding:8px;margin:8px 0}
+.ta .ln{height:6px;background:#e4e0dc;border-radius:3px;margin-bottom:5px}
+.ta .ln:last-child{width:55%;margin-bottom:0}
+.post{height:40px;border-radius:8px;background:#da291c;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.scrim{position:absolute;left:0;right:0;top:0;bottom:300px;background:rgba(17,17,17,.05);z-index:4}
+</style></head><body>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>&#9632;&#9632;&#9632;</span></div>
+  <div class="cover">
+    <div class="cico" style="left:14px;top:12px">&#8249;</div>
+    <div class="cico" style="right:14px;top:12px">&#9825;</div>
+  </div>
+  <div class="body">
+    <div class="ident">
+      <div class="logo">AH</div>
+      <div>
+        <div class="name">Adobo House</div>
+        <div class="sub"><span class="ok">Open</span> &#183; Filipino &#183; &#8369;&#8369;</div>
+      </div>
+      <div class="rate"><b>4.6</b><span class="s">&#9733;</span> 128 reviews</div>
+    </div>
+    <div class="actions">
+      <div class="act">&#9825; Save</div><div class="act">Share</div><div class="act">Message</div><div class="act primary">Reserve</div>
+    </div>
+    <div class="info">
+      <div class="irow"><span class="sq"></span> 12 Rizal St., Victoria, Oriental Mindoro</div>
+      <div class="irow"><span class="sq"></span> <span class="ok">Open until 9:00 PM</span> &#183; closes 9:00 PM</div>
+      <div class="irow"><span class="sq"></span> 0917 000 0000 &#183; Updated 2 days ago</div>
+      <div class="minimap"><span class="pin"></span></div>
+    </div>
+    <div class="sec"><h3>Menu</h3><span>View all 24</span></div>
+    <div class="item"><div class="ithumb"></div><div class="t">Chicken Adobo</div><div class="p">&#8369;180</div></div>
+    <div class="item"><div class="ithumb"></div><div class="t">Pork Sisig</div><div class="p">&#8369;210</div></div>
+    <div class="item"><div class="ithumb"></div><div class="t">Halo-Halo</div><div class="p">&#8369;120</div></div>
+    <div class="sec"><h3>Reviews</h3><span>Write a review</span></div>
+    <div class="rev">
+      <div class="rhead"><div class="ava"></div><div><div class="rname">Maria S.</div><div class="rstars">&#9733;&#9733;&#9733;&#9733;&#9734;</div></div><div class="rmeta" style="margin-left:auto">2 days ago</div></div>
+      <div class="tags"><span class="tg">Generous servings</span><span class="tg">Friendly staff</span></div>
+      <div class="lines"><div class="ln"></div><div class="ln" style="width:88%"></div><div class="ln" style="width:64%"></div></div>
+      <div class="reply"><b>Owner reply</b> &mdash; Salamat po, Maria! See you again.</div>
+    </div>
+    <div class="rev">
+      <div class="rhead"><div class="ava"></div><div><div class="rname">Jose R.</div><div class="rstars">&#9733;&#9733;&#9733;&#9733;&#9733;</div></div><div class="rmeta" style="margin-left:auto">5 days ago</div></div>
+      <div class="tags"><span class="tg">Good value</span></div>
+      <div class="lines"><div class="ln"></div><div class="ln" style="width:72%"></div></div>
+    </div>
+  </div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <h4>Write a review</h4>
+    <div class="bigstars">&#9733;&#9733;&#9733;&#9733;<i>&#9733;</i></div>
+    <div class="arow"><span class="lbl">Food</span><span class="dots"><span class="d on"></span><span class="d on"></span><span class="d on"></span><span class="d on"></span><span class="d"></span></span></div>
+    <div class="arow"><span class="lbl">Service</span><span class="dots"><span class="d on"></span><span class="d on"></span><span class="d on"></span><span class="d on"></span><span class="d"></span></span></div>
+    <div class="arow"><span class="lbl">Value</span><span class="dots"><span class="d on"></span><span class="d on"></span><span class="d on"></span><span class="d"></span><span class="d"></span></span></div>
+    <div class="tags"><span class="tg">Generous servings</span><span class="tg">Friendly staff</span><span class="tg">Good value</span></div>
+    <div class="ta"><div class="ln"></div><div class="ln"></div><div class="ln"></div></div>
+    <div class="post">Post review</div>
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1260px;height:860px;overflow:hidden}
+body{background:#fff;color:#111;font-family:"Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:55px}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+.phone{width:350px;height:760px;border:2px solid #111;border-radius:26px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.status{height:26px;flex:0 0 26px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:10.5px}
+.pad{padding:0 14px}
+.seg{display:flex;border:1.5px solid #111;border-radius:8px;overflow:hidden;margin:4px 0 12px}
+.seg div{flex:1;text-align:center;font-size:9px;padding:8px 0;letter-spacing:.01em}
+.seg .on{background:#111;color:#fff}
+.seg .on.red{background:#da291c}
+.fld{margin-bottom:12px}
+.fld label{display:block;font-size:9.5px;color:#717171;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.fld .in{height:33px;border:1px solid #c9c4bf;border-radius:6px;display:flex;align-items:center;padding:0 8px;font-size:11px;color:#333;background:#fff}
+.fld .in.grey{color:#8a8178}
+.pick{height:164px;border:1px solid #c9c4bf;border-radius:8px;position:relative;overflow:hidden;background-color:#f7f7f7;background-image:linear-gradient(#eceae7 1px,transparent 1px),linear-gradient(90deg,#eceae7 1px,transparent 1px);background-size:26px 26px;margin:2px 0 12px}
+.pin{position:absolute;left:150px;top:58px;width:16px;height:16px;background:#da291c;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff}
+.btn{height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600}
+.btn.red{background:#da291c;color:#fff}
+.btn.ghost{border:1px dashed #8a8178;color:#555;background:#fff;font-weight:400}
+.h{display:flex;justify-content:space-between;align-items:baseline;margin:4px 0 8px}
+.h h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.h span{font-size:10px;color:#717171}
+.grp{font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;color:#8a8178;margin:10px 0 5px}
+.mrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #efebe7}
+.mthumb{width:36px;height:36px;border-radius:6px;background:#e9e6e3;border:1px solid #c9c4bf;flex:0 0 36px}
+.mname{font-size:11px;font-weight:600}
+.mprice{font-size:10px;color:#717171}
+.tog{margin-left:auto;width:26px;height:14px;border-radius:8px;background:#111;position:relative;flex:0 0 26px}
+.tog:after{content:"";position:absolute;right:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#fff}
+.tog.off{background:#d9d5d1}
+.tog.off:after{right:14px}
+.stats{display:flex;gap:7px;margin:6px 0 14px}
+.stat{flex:1;border:1px solid #e2ded9;border-radius:10px;padding:9px 8px}
+.stat b{display:block;font-size:18px;letter-spacing:-.02em}
+.stat span{font-size:9px;color:#717171;text-transform:uppercase;letter-spacing:.05em}
+.chart{display:flex;align-items:flex-end;gap:9px;height:110px;border-bottom:1px solid #c9c4bf;padding:0 6px;margin-bottom:5px}
+.bar{flex:1;background:#e9e6e3;border:1px solid #c9c4bf;border-radius:3px 3px 0 0}
+.bar.hot{background:#da291c;border-color:#da291c}
+.xlab{display:flex;gap:9px;padding:0 6px;margin-bottom:14px}
+.xlab span{flex:1;text-align:center;font-size:8.5px;color:#717171}
+.promo{border:1px solid #111;border-radius:10px;padding:10px}
+.promo h4{font-size:11.5px;margin-bottom:4px}
+.promo p{font-size:10px;color:#555;line-height:1.35;margin-bottom:9px}
+.chip{font-size:9.5px;border:1px solid #c9c4bf;border-radius:999px;padding:3px 9px;color:#111;white-space:nowrap}
+.label{font-size:12px;color:#717171;letter-spacing:.04em}
+</style></head><body>
+
+<div class="stage">
+  <div class="phone">
+    <div class="status"><span>9:41</span><span>&#9632;&#9632;&#9632;</span></div>
+    <div class="pad">
+      <div class="seg"><div class="on">Listing</div><div>Menu</div><div>Reservations</div><div>Stats</div></div>
+      <div class="fld"><label>Restaurant name</label><div class="in">Adobo House</div></div>
+      <div class="fld"><label>Address</label><div class="in">12 Rizal St., Victoria</div></div>
+      <div class="fld"><label>Contact</label><div class="in">0917 000 0000</div></div>
+      <div class="fld"><label>Price level</label><div class="in">&#8369;&#8369; &nbsp;Moderate</div></div>
+      <div class="fld"><label>Description</label><div class="in" style="height:46px;align-items:flex-start;padding-top:7px">Home-style Filipino cooking</div></div>
+      <div class="fld"><label>Hours</label><div class="in">Mon-Sun &#183; 9:00 AM - 9:00 PM</div></div>
+      <div class="fld" style="display:flex;align-items:center;gap:8px"><span style="font-size:11px">Accept reservations</span><span class="tog" style="margin-left:auto"></span></div>
+      <div style="font-size:9.5px;color:#717171;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 4px">Pin location</div>
+      <div class="pick"><span class="pin"></span></div>
+      <div class="btn red">Save changes</div>
+    </div>
+  </div>
+  <div class="label">Listing</div>
+</div>
+
+<div class="stage">
+  <div class="phone">
+    <div class="status"><span>9:41</span><span>&#9632;&#9632;&#9632;</span></div>
+    <div class="pad">
+      <div class="seg"><div>Listing</div><div class="on">Menu</div><div>Reservations</div><div>Stats</div></div>
+      <div class="h"><h3>Menu</h3><span>6 items</span></div>
+      <div class="grp">Featured</div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Chicken Adobo</div><div class="mprice">&#8369;180</div></div><div class="tog"></div></div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Pork Sisig</div><div class="mprice">&#8369;210</div></div><div class="tog"></div></div>
+      <div class="grp">Meals</div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Beef Tapa Silog</div><div class="mprice">&#8369;165</div></div><div class="tog"></div></div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Garlic Rice</div><div class="mprice">&#8369;45</div></div><div class="tog off"></div></div>
+      <div class="grp">Drinks</div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Calamansi Juice</div><div class="mprice">&#8369;70</div></div><div class="tog"></div></div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Brewed Coffee</div><div class="mprice">&#8369;60</div></div><div class="tog off"></div></div>
+      <div class="grp">Desserts</div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Leche Flan</div><div class="mprice">&#8369;90</div></div><div class="tog"></div></div>
+      <div class="mrow"><div class="mthumb"></div><div><div class="mname">Turon (2 pcs)</div><div class="mprice">&#8369;80</div></div><div class="tog"></div></div>
+      <div class="btn ghost" style="margin-top:14px">+ Add item</div>
+    </div>
+  </div>
+  <div class="label">Menu</div>
+</div>
+
+<div class="stage">
+  <div class="phone">
+    <div class="status"><span>9:41</span><span>&#9632;&#9632;&#9632;</span></div>
+    <div class="pad">
+      <div class="seg"><div>Listing</div><div>Menu</div><div>Reservations</div><div class="on red">Stats</div></div>
+      <div class="stats">
+        <div class="stat"><b>128</b><span>Views</span></div>
+        <div class="stat"><b>34</b><span>Saves</span></div>
+        <div class="stat"><b>7</b><span>Requests</span></div>
+      </div>
+      <div class="h"><h3>Last 7 days</h3><span>views</span></div>
+      <div class="chart">
+        <div class="bar" style="height:34%"></div><div class="bar" style="height:52%"></div><div class="bar" style="height:44%"></div><div class="bar hot" style="height:88%"></div><div class="bar" style="height:61%"></div><div class="bar hot" style="height:100%"></div><div class="bar" style="height:47%"></div>
+      </div>
+      <div class="xlab"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+      <div class="promo">
+        <h4>Promotion</h4>
+        <p>Announce a promo to the first 20 customers who saved your listing. Limited to 2 blasts per hour.</p>
+        <div class="btn red">Announce to 20 customers</div>
+      </div>
+      <div class="h" style="margin-top:16px"><h3>Pending requests</h3><span>today</span></div>
+      <div class="mrow"><div><div class="mname">Ana Cruz</div><div class="mprice">7:00 PM &#183; 4 guests</div></div><span class="chip" style="margin-left:auto">Approve</span></div>
+      <div class="mrow"><div><div class="mname">Ben Lim</div><div class="mprice">7:30 PM &#183; 2 guests</div></div><span class="chip" style="margin-left:auto">Approve</span></div>
+      <div class="mrow"><div><div class="mname">Cara Diaz</div><div class="mprice">8:00 PM &#183; 6 guests</div></div><span class="chip" style="margin-left:auto">Approve</span></div>
+    </div>
+  </div>
+  <div class="label">Stats</div>
+</div>
+
+</body></html>

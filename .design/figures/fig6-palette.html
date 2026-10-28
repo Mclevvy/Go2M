@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1500px;height:600px;overflow:hidden}
+body{background:#fff;font-family:"Segoe UI",system-ui,sans-serif;color:#111;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:36px 44px}
+.panel{height:232px;border:1px solid #e2ded9;border-radius:12px;display:flex;align-items:center;gap:26px;padding:22px 26px}
+.dark{background:#121212;border-color:#2a2a2a}
+.rail{width:112px;flex:0 0 112px}
+.rail b{display:block;font-size:15px;letter-spacing:.18em}
+.rail span{display:block;font-size:10.5px;color:#8a8178;margin-top:4px}
+.dark .rail b{color:#f5f5f5}
+.dark .rail span{color:#8a8178}
+.sw{flex:1;min-width:0}
+.chip{height:104px;border-radius:8px;border:1px solid #d9d5d1;margin-bottom:8px}
+.dark .chip{border-color:#3a3a3a}
+.tok{font-size:10.5px;color:#717171;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hex{font-size:13px;font-weight:700;letter-spacing:.04em;margin-top:2px}
+.dark .tok{color:#b3b3b3}
+.dark .hex{color:#f5f5f5}
+</style></head><body>
+
+<div class="panel">
+  <div class="rail"><b>LIGHT</b><span>Airbnb-style daylight frame</span></div>
+  <div class="sw"><div class="chip" style="background:#da291c"></div><div class="tok">primary / brand red</div><div class="hex">#DA291C</div></div>
+  <div class="sw"><div class="chip" style="background:#ffc72c"></div><div class="tok">secondary / warning</div><div class="hex">#FFC72C</div></div>
+  <div class="sw"><div class="chip" style="background:#111111"></div><div class="tok">ink / text</div><div class="hex">#111111</div></div>
+  <div class="sw"><div class="chip" style="background:#ffffff"></div><div class="tok">surface</div><div class="hex">#FFFFFF</div></div>
+  <div class="sw"><div class="chip" style="background:#f7f7f7"></div><div class="tok">surface 2</div><div class="hex">#F7F7F7</div></div>
+  <div class="sw"><div class="chip" style="background:#717171"></div><div class="tok">text muted</div><div class="hex">#717171</div></div>
+  <div class="sw"><div class="chip" style="background:#1b7f3b"></div><div class="tok">success / open</div><div class="hex">#1B7F3B</div></div>
+  <div class="sw"><div class="chip" style="background:#e01b24"></div><div class="tok">danger</div><div class="hex">#E01B24</div></div>
+</div>
+
+<div class="panel dark">
+  <div class="rail"><b>DARK</b><span>Spotify-style night frame</span></div>
+  <div class="sw"><div class="chip" style="background:#f2544a"></div><div class="tok">primary / brand red</div><div class="hex">#F2544A</div></div>
+  <div class="sw"><div class="chip" style="background:#ffc72c"></div><div class="tok">secondary / warning</div><div class="hex">#FFC72C</div></div>
+  <div class="sw"><div class="chip" style="background:#f5f5f5"></div><div class="tok">ink / text</div><div class="hex">#F5F5F5</div></div>
+  <div class="sw"><div class="chip" style="background:#121212"></div><div class="tok">surface</div><div class="hex">#121212</div></div>
+  <div class="sw"><div class="chip" style="background:#181818"></div><div class="tok">surface 2</div><div class="hex">#181818</div></div>
+  <div class="sw"><div class="chip" style="background:#b3b3b3"></div><div class="tok">text muted</div><div class="hex">#B3B3B3</div></div>
+  <div class="sw"><div class="chip" style="background:#3fbf68"></div><div class="tok">success / open</div><div class="hex">#3FBF68</div></div>
+  <div class="sw"><div class="chip" style="background:#ff5a5f"></div><div class="tok">danger</div><div class="hex">#FF5A5F</div></div>
+</div>
+
+</body></html>

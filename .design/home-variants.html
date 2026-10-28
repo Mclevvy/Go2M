@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go2M — Home, three compact directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{ --red:#da291c; --ink:#111; }
+*{ box-sizing:border-box; }
+html,body{ margin:0; }
+body{
+  background:#ececee; color:#1b1b1e;
+  font-family:'Poppins',ui-sans-serif,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+img{ display:block; }
+
+/* ---------- page chrome (not part of any direction) ---------- */
+.wrap{ display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+.hd{ text-align:center; padding:30px 20px 6px; }
+.hd h1{ font-size:15px; font-weight:700; margin:0; letter-spacing:.02em; }
+.hd p{ font-size:11px; color:#6d6d72; margin:4px 0 0; }
+.stage{ display:flex; gap:36px; padding:18px 24px 8px; }
+.unit{ display:flex; flex-direction:column; gap:10px; width:375px; flex:none; }
+.tag{ font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+.tag b{ color:var(--red); margin-right:8px; font-weight:800; }
+.ph{ width:375px; height:812px; border-radius:24px; outline:3px solid #26262a; overflow:hidden; flex:none; }
+.cap{ font-size:11px; line-height:1.55; color:#63636a; margin:0; }
+.cap b{ color:#1b1b1e; }
+.foot{ text-align:center; padding:14px 20px 30px; font-size:12px; color:#6d6d72; line-height:1.6; }
+.foot .mix{ font-weight:600; color:#1b1b1e; }
+
+/* ---------- shared surface bits ---------- */
+.frA,.frB,.frC{ display:flex; flex-direction:column; width:375px; height:812px; overflow:hidden; font-family:'Poppins',ui-sans-serif,sans-serif; }
+.frA{ background:#0f0f10; color:#fff; }
+.frB{ background:#fff; color:#111; }
+.frC{ background:#fff; color:#111; }
+
+.sbar{ flex:1 1 auto; min-height:0; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#a1a1a7 transparent; }
+.sbar::-webkit-scrollbar{ width:5px; }
+.sbar::-webkit-scrollbar-thumb{ background:#a1a1a7; border-radius:3px; }
+.frA .sbar{ scrollbar-color:#5c5c61 transparent; }
+.frA .sbar::-webkit-scrollbar-thumb{ background:#5c5c61; }
+
+/* rows (A + C share structure) */
+.row{ display:flex; gap:10px; align-items:center; padding:9px 14px; }
+.row:last-child{ border-bottom:0 !important; }
+.frA .row{ border-bottom:1px solid #232326; }
+.frC .row{ border-bottom:1px solid #ececee; }
+.frA .row:hover{ background:#161618; }
+.frC .row:hover{ background:#fafafa; }
+.th{ width:56px; height:56px; object-fit:cover; flex:none; background:#3a3a3e; }
+.frC .th{ background:#f0f0f2; }
+.rbody{ flex:1; min-width:0; }
+.rn{ font-size:15px; font-weight:700; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-.01em; }
+.rm{ font-size:11px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.frA .rm{ color:#9a9a9e; }
+.frC .rm{ color:#75757b; font-size:12px; }
+.dot{ display:inline-block; width:5px; height:5px; border-radius:50%; margin:0 2px 1px 0; vertical-align:1px; }
+.dO{ background:#2ee06e; } .frB .dO,.frC .dO{ background:#0f8a3d; }
+.dX{ background:#6a6a70; }
+.pro{ color:var(--red); font-weight:700; letter-spacing:.02em; }
+.hh{ width:14px; height:14px; flex:none; color:#77777c; }
+.frB .hh,.frC .hh{ color:#c2c2c6; }
+.hh.on{ color:var(--red); }
+input{ font-family:'Poppins',ui-sans-serif,sans-serif; }
+input::placeholder{ color:#8d8d93; }
+.frB input::placeholder,.frC input::placeholder{ color:#9a9aa0; }
+
+/* ---------- A · The Index ---------- */
+.aTop{ flex:none; padding:12px 14px 10px; border-bottom:1px solid #232326; }
+.aBrand{ display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.aBrand img{ height:18px; width:auto; }
+.aBrand span{ font-size:12px; font-weight:800; letter-spacing:.22em; }
+.aSearch{ display:flex; align-items:center; gap:8px; height:36px; padding:0 10px; background:#17171a; border-bottom:1px solid #2e2e32; }
+.aSearch:focus-within{ border-bottom-color:var(--red); }
+.aSearch svg{ width:14px; height:14px; color:#8d8d93; flex:none; }
+.aSearch input{ flex:1; min-width:0; background:none; border:0; outline:0; color:#fff; font-size:12px; font-weight:500; }
+.aCount{ padding:10px 14px 2px; font-size:10px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#8d8d93; }
+.aCount b{ color:#fff; font-weight:700; }
+.aChips{ display:flex; gap:16px; padding:8px 14px 9px; border-bottom:1px solid #232326; overflow-x:auto; scrollbar-width:none; }
+.aChips::-webkit-scrollbar{ display:none; }
+.aChip{ display:inline-block; padding-bottom:2px; border-bottom:2px solid transparent; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#9a9a9e; white-space:nowrap; }
+.aChip:hover{ color:#fff; }
+.aChip.on{ color:var(--red); border-bottom-color:var(--red); }
+.aMap{ flex:none; height:48px; background-color:#141416; background-image:linear-gradient(#1c1c20 1px,transparent 1px),linear-gradient(90deg,#1c1c20 1px,transparent 1px); background-size:24px 24px; border-top:1px solid #232326; display:flex; align-items:center; justify-content:space-between; padding:0 14px; }
+.aMap .ml{ display:flex; align-items:center; gap:7px; font-size:10px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:#c9c9ce; }
+.aMap .ml svg{ width:13px; height:13px; color:var(--red); }
+.aMap .mr{ color:#8d8d93; font-size:15px; }
+
+/* ---------- B · The Poster ---------- */
+.bTop{ flex:none; padding:12px 14px 8px; }
+.bBrand{ display:flex; align-items:center; gap:8px; margin-bottom:9px; }
+.bBrand img{ height:18px; width:auto; }
+.bBrand span{ font-size:12px; font-weight:800; letter-spacing:.22em; }
+.bSearch{ display:flex; align-items:flex-end; gap:12px; }
+.bSearch input{ flex:1; min-width:0; background:none; border:0; border-bottom:1.5px solid #111; outline:0; font-size:14px; font-weight:500; padding:2px 0 6px; border-radius:0; }
+.bSearch input:focus{ border-bottom-color:var(--red); }
+.bFilter{ font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; padding-bottom:8px; border-bottom:1.5px solid transparent; }
+.bFilter:hover{ color:var(--red); }
+.bLead{ flex:none; padding:6px 14px 10px; }
+.bLeadName{ display:flex; align-items:center; gap:9px; font-size:26px; font-weight:800; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; }
+.bLeadName .hh{ width:16px; height:16px; }
+.bLeadMeta{ font-size:12px; color:#6e6e74; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bRule{ flex:none; height:2px; background:#111; margin:0 14px 12px; }
+.bEye{ flex:none; display:flex; align-items:center; gap:12px; padding:0 14px 10px; font-size:10px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; }
+.bEye::after{ content:""; flex:1; height:1px; background:#111; }
+.bChips{ flex:none; display:flex; flex-wrap:wrap; gap:6px; padding:0 14px 12px; }
+.bChip{ border:1px solid #111; border-radius:2px; padding:5px 9px; font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+.bChip:hover{ color:var(--red); border-color:var(--red); }
+.bChip.on{ background:var(--red); border-color:var(--red); color:#fff; }
+.bGrid{ display:grid; grid-template-columns:repeat(3,1fr); padding:0 14px 16px; }
+.tile{ padding:0 8px 9px; border-left:1px solid #e2e2e4; border-bottom:1px solid #e2e2e4; }
+.tile:hover img{ opacity:.88; }
+.tile:nth-child(3n+1){ border-left:0; }
+.tile:last-child{ border-left:0; border-bottom:0; }
+.tile img{ width:100%; aspect-ratio:1; object-fit:cover; border-radius:2px; background:#f2f2f4; }
+.gry{ filter:grayscale(1); opacity:.8; }
+.tn{ font-size:10px; font-weight:600; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tm{ font-size:10px; color:#75757b; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* ---------- C · Map-Forward ---------- */
+.cMap{ flex:none; height:40%; position:relative; background-color:#eef0f2;
+  background-image:
+    linear-gradient(#dde0e4 1.5px, transparent 1.5px),
+    linear-gradient(90deg,#dde0e4 1.5px, transparent 1.5px),
+    linear-gradient(#e8eaee 1px, transparent 1px),
+    linear-gradient(90deg,#e8eaee 1px, transparent 1px);
+  background-size:128px 128px,128px 128px,32px 32px,32px 32px; }
+.pin{ position:absolute; width:16px; height:16px; transform:translate(-50%,-100%); color:var(--red); }
+.you{ position:absolute; left:44%; top:52%; width:10px; height:10px; border-radius:50%; background:var(--red); box-shadow:0 0 0 3px #fff; }
+.cFloat{ position:absolute; top:10px; left:10px; right:10px; display:flex; gap:8px; }
+.cSearch{ flex:1; min-width:0; height:38px; background:#fff; border:1px solid #e2e2e4; border-radius:10px; display:flex; align-items:center; gap:8px; padding:0 10px; }
+.cSearch:focus-within{ border-color:var(--red); }
+.cSearch svg{ width:14px; height:14px; color:#9a9aa0; flex:none; }
+.cSearch input{ flex:1; min-width:0; border:0; outline:0; background:none; font-size:12px; font-weight:500; color:#111; }
+.cFilter{ width:38px; height:38px; flex:none; background:#fff; border:1px solid #e2e2e4; border-radius:10px; display:flex; align-items:center; justify-content:center; }
+.cFilter svg{ width:16px; height:16px; color:#111; }
+.cCount{ position:absolute; left:10px; bottom:10px; background:#fff; border:1px solid #e2e2e4; border-radius:999px; padding:5px 10px; font-size:10px; font-weight:600; color:#3a3a3f; }
+.cSheet{ flex:1; min-height:0; background:#fff; border-radius:2px 2px 0 0; display:flex; flex-direction:column; }
+.cGrab{ flex:none; width:28px; height:3px; border-radius:99px; background:#d6d6da; margin:7px auto 3px; }
+.cChips{ flex:none; display:flex; gap:6px; overflow-x:auto; padding:6px 14px 9px; scrollbar-width:none; }
+.cChips::-webkit-scrollbar{ display:none; }
+.cChip{ flex:none; display:flex; align-items:center; min-height:30px; padding:0 12px; border:1px solid #e2e2e4; border-radius:999px; font-size:11px; font-weight:600; color:#3a3a3f; background:#fff; white-space:nowrap; }
+.cChip:hover{ border-color:#b9b9be; }
+.cChip.on{ background:var(--red); border-color:var(--red); color:#fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hd">
+    <h1>Go2M — Home: three compact directions</h1>
+    <p>Same data · same brand red · Poppins only. Scroll inside each frame.</p>
+  </div>
+
+  <!-- shared svg sprite -->
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.4" fill="#fff"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></symbol>
+    <symbol id="i-funnel" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16l-6.2 7.3V19l-3.6-1.8v-5.9L4 4z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.53L12 21.35z"/></symbol>
+    <symbol id="i-heart-o" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 20.3l-1.2-1.1C6.1 14.9 3.4 12.4 3.4 9.2c0-2.6 2-4.6 4.6-4.6 1.5 0 2.9.7 3.8 1.8h.4c.9-1.1 2.3-1.8 3.8-1.8 2.6 0 4.6 2 4.6 4.6 0 3.2-2.7 5.7-7.4 10l-1.2 1.1z"/></symbol>
+  </svg>
+
+  <div class="stage">
+
+    <!-- ============ A · THE INDEX ============ -->
+    <div class="unit">
+      <div class="tag"><b>A</b> The Index</div>
+      <div class="ph">
+        <div class="frA">
+          <div class="aTop">
+            <div class="aBrand"><img src="../src/assets/logo-mark.png" alt="Go2M logo"><span>GO2M</span></div>
+            <div class="aSearch">
+              <svg aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="text" placeholder="Search places, cravings…" aria-label="Search places and cravings">
+              <svg aria-hidden="true"><use href="#i-funnel"/></svg>
+            </div>
+          </div>
+          <div class="sbar">
+            <div class="aCount"><b>24</b> places nearby — 7 open</div>
+            <div class="aChips">
+              <span class="aChip on">Lunch</span><span class="aChip">Curry</span><span class="aChip">Coffee</span><span class="aChip">Bakery</span><span class="aChip">Sushi</span><span class="aChip">Pizza</span><span class="aChip">Vegan</span><span class="aChip">Late</span>
+            </div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Ceylon Spice House</div><div class="rm">4.8 · 0.4 km · $$ · <span class="dot dO"></span>Open · <span class="pro">20% off</span></div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">The Green Bowl</div><div class="rm">4.6 · 0.8 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Mama Rosa's</div><div class="rm">4.7 · 1.1 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh on" aria-hidden="true"><use href="#i-heart"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Kebab Lane</div><div class="rm">4.3 · 1.4 km · $ · <span class="dot dX"></span>Closed</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Sunrise Bakery</div><div class="rm">4.9 · 1.9 km · $ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Tofu &amp; Co</div><div class="rm">4.4 · 2.2 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Blue Fig</div><div class="rm">4.5 · 2.6 km · $$$ · <span class="dot dX"></span>Closed</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Curry Leaf</div><div class="rm">4.2 · 3.0 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Noodle Bar</div><div class="rm"><span class="pro">New</span> · 3.4 km · $ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            <div class="row"><img class="th" src="https://images.unsplash.com/photo-1552566626-52f8b828add9?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Cafe Mocha</div><div class="rm">4.1 · 4.2 km · $ · <span class="dot dX"></span>Closed</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+          </div>
+          <div class="aMap">
+            <div class="ml"><svg aria-hidden="true"><use href="#i-pin"/></svg><span>Map — 24 pins</span></div>
+            <span class="mr">›</span>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>Rules:</b> dark typographic index, no cards. Flat rows split by 1px hairlines, 56px square thumbs, zero radius/shadows, one red accent. Count + craving text links above the list, pinned 48px map bar at the bottom. ~9 places visible at rest.</p>
+    </div>
+
+    <!-- ============ B · THE POSTER ============ -->
+    <div class="unit">
+      <div class="tag"><b>B</b> The Poster</div>
+      <div class="ph">
+        <div class="frB">
+          <div class="bTop">
+            <div class="bBrand"><img src="../src/assets/logo-mark.png" alt="Go2M logo"><span>GO2M</span></div>
+            <div class="bSearch">
+              <input type="text" placeholder="Search places" aria-label="Search places">
+              <span class="bFilter">Filter</span>
+            </div>
+          </div>
+          <div class="sbar">
+            <div class="bLead">
+              <div class="bLeadName">Ceylon Spice House <svg class="hh on" aria-hidden="true"><use href="#i-heart"/></svg></div>
+              <div class="bLeadMeta">★ 4.8 · 0.4 km · $$ · <span class="dot dO"></span>Open · <span class="pro">20% off</span></div>
+            </div>
+            <div class="bRule"></div>
+            <div class="bEye">Nearby — all 24</div>
+            <div class="bChips">
+              <span class="bChip on">Lunch</span><span class="bChip">Curry</span><span class="bChip">Coffee</span><span class="bChip">Bakery</span><span class="bChip">Sushi</span><span class="bChip">Pizza</span><span class="bChip">Vegan</span><span class="bChip">Late</span>
+            </div>
+            <div class="bGrid">
+              <div class="tile"><img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Ceylon Spice House</div><div class="tm">4.8 · 0.4 km · <span class="pro">20% off</span></div></div>
+              <div class="tile"><img src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">The Green Bowl</div><div class="tm">4.6 · 0.8 km</div></div>
+              <div class="tile"><img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Mama Rosa's</div><div class="tm">4.7 · 1.1 km</div></div>
+              <div class="tile"><img class="gry" src="https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Kebab Lane</div><div class="tm">4.3 · 1.4 km · Closed</div></div>
+              <div class="tile"><img src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Sunrise Bakery</div><div class="tm">4.9 · 1.9 km</div></div>
+              <div class="tile"><img src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Tofu &amp; Co</div><div class="tm">4.4 · 2.2 km</div></div>
+              <div class="tile"><img class="gry" src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Blue Fig</div><div class="tm">4.5 · 2.6 km · Closed</div></div>
+              <div class="tile"><img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Curry Leaf</div><div class="tm">4.2 · 3.0 km</div></div>
+              <div class="tile"><img src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Noodle Bar</div><div class="tm"><span class="pro">New</span> · 3.4 km</div></div>
+              <div class="tile"><img class="gry" src="https://images.unsplash.com/photo-1552566626-52f8b828add9?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="tn">Cafe Mocha</div><div class="tm">4.1 · 4.2 km · Closed</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>Rules:</b> Swiss poster, type is the hero — no photo lead. 26/800 top-pick line with its 12px meta, broken by a thick 2px rule; eyebrow + thin rule; 3-column square grid (~104px photos, 2px radius), names 10px/600 one line, hairline row/column breaks. Chips are outlined squares. Zero radius except 2px photos; ~13 tiles visible at rest.</p>
+    </div>
+
+    <!-- ============ C · THE MAP-FORWARD ============ -->
+    <div class="unit">
+      <div class="tag"><b>C</b> The Map-Forward</div>
+      <div class="ph">
+        <div class="frC">
+          <div class="cMap">
+            <svg class="pin" style="left:12%;top:22%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <svg class="pin" style="left:25%;top:40%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <svg class="pin" style="left:38%;top:28%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <svg class="pin" style="left:50%;top:66%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <svg class="pin" style="left:64%;top:30%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <svg class="pin" style="left:77%;top:48%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <svg class="pin" style="left:88%;top:26%" aria-hidden="true"><use href="#i-pin"/></svg>
+            <span class="you" aria-hidden="true"></span>
+            <div class="cFloat">
+              <div class="cSearch">
+                <svg aria-hidden="true"><use href="#i-search"/></svg>
+                <input type="text" placeholder="Search places, cravings…" aria-label="Search places and cravings">
+              </div>
+              <button class="cFilter" type="button" aria-label="Filter"><svg aria-hidden="true"><use href="#i-funnel"/></svg></button>
+            </div>
+            <span class="cCount">24 places nearby</span>
+          </div>
+          <div class="cSheet">
+            <div class="cGrab" aria-hidden="true"></div>
+            <div class="cChips">
+              <span class="cChip on">Lunch</span><span class="cChip">Curry</span><span class="cChip">Coffee</span><span class="cChip">Bakery</span><span class="cChip">Sushi</span><span class="cChip">Pizza</span><span class="cChip">Vegan</span><span class="cChip">Late</span>
+            </div>
+            <div class="cRows sbar">
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Ceylon Spice House</div><div class="rm">4.8 · 0.4 km · $$ · <span class="dot dO"></span>Open · <span class="pro">20% off</span></div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">The Green Bowl</div><div class="rm">4.6 · 0.8 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Mama Rosa's</div><div class="rm">4.7 · 1.1 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh on" aria-hidden="true"><use href="#i-heart"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Kebab Lane</div><div class="rm">4.3 · 1.4 km · $ · <span class="dot dX"></span>Closed</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Sunrise Bakery</div><div class="rm">4.9 · 1.9 km · $ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Tofu &amp; Co</div><div class="rm">4.4 · 2.2 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Blue Fig</div><div class="rm">4.5 · 2.6 km · $$$ · <span class="dot dX"></span>Closed</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Curry Leaf</div><div class="rm">4.2 · 3.0 km · $$ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Noodle Bar</div><div class="rm"><span class="pro">New</span> · 3.4 km · $ · <span class="dot dO"></span>Open</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+              <div class="row"><img class="th" src="https://images.unsplash.com/photo-1552566626-52f8b828add9?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><div class="rbody"><div class="rn">Cafe Mocha</div><div class="rm">4.1 · 4.2 km · $ · <span class="dot dX"></span>Closed</div></div><svg class="hh" aria-hidden="true"><use href="#i-heart-o"/></svg></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>Rules:</b> map-forward, no hero at all. Top 40% is a flat CSS map (grid streets, red pins, one you-dot) with a floating white search + compact filter and a bottom-left count chip; below, a 2px-radius sheet: handle, one scrollable row of 30px pills, then A's dense rows on white. ~6 rows visible at rest.</p>
+    </div>
+
+  </div>
+
+  <footer class="foot">
+    <p style="margin:0">All three use Poppins and the existing brand red. Images are placeholders; real listings come from Firestore.</p>
+    <p style="margin:2px 0 0">Pick <b class="mix">A, B or C</b> — or mix (e.g. B's type with A's rows).</p>
+  </footer>
+
+</div>
+</body>
+</html>

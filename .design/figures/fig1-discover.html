@@ -1,0 +1,138 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1040px;height:940px;overflow:hidden}
+body{background:#fff;color:#111;font-family:"Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:60px}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+.phone{width:380px;height:820px;border:2px solid #111;border-radius:28px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.status{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;color:#111;flex:0 0 26px}
+.pad{padding:0 16px}
+.search{height:38px;border:1.5px solid #111;border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12.5px;color:#717171;margin:2px 0 12px}
+.lens{width:11px;height:11px;border:1.5px solid #717171;border-radius:50%;position:relative;flex:0 0 11px}
+.lens:after{content:"";position:absolute;width:6px;height:1.5px;background:#717171;right:-5px;bottom:-2px;transform:rotate(45deg)}
+.chips{display:flex;gap:7px;margin-bottom:10px;overflow:hidden}
+.chip{border:1px solid #c9c4bf;border-radius:999px;padding:6px 11px;font-size:11.5px;white-space:nowrap;color:#111}
+.chip.on{background:#da291c;border-color:#da291c;color:#fff}
+.filters{display:flex;gap:7px;margin-bottom:12px}
+.fchip{background:#f7f7f7;border:1px solid #e2ded9;border-radius:6px;padding:6px 9px;font-size:11px;color:#333}
+.card{display:flex;gap:10px;border:1px solid #e2ded9;border-radius:12px;padding:6px;margin-bottom:6px}
+.thumb{width:90px;height:90px;background:#e9e6e3;border:1px solid #c9c4bf;border-radius:8px;position:relative;flex:0 0 90px}
+.thumb:before,.thumb:after{content:"";position:absolute;left:0;top:0;width:100%;height:100%;background:linear-gradient(to top right,transparent 49.4%,#c9c4bf 49.4%,#c9c4bf 50.6%,transparent 50.6%)}
+.thumb:after{background:linear-gradient(to bottom right,transparent 49.4%,#c9c4bf 49.4%,#c9c4bf 50.6%,transparent 50.6%)}
+.cbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:2px}
+.line{height:8px;border-radius:3px;background:#dedad5}
+.line.dark{background:#111;height:11px}
+.line.w60{width:60%}.line.w40{width:40%}.line.w75{width:75%}
+.meta{display:flex;align-items:center;gap:6px;font-size:11px;color:#333;margin-top:auto}
+.star{color:#da291c;font-size:12px}
+.tag{font-size:10.5px;color:#1b7f3b;font-weight:600}
+.dot{width:3px;height:3px;background:#8a8178;border-radius:50%}
+.tabbar{height:62px;margin-top:auto;border-top:1px solid #e2ded9;display:flex;flex:0 0 62px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:9.5px;color:#8a8178}
+.tab.on{color:#da291c;font-weight:600}
+.glyph{width:16px;height:16px;border:1.5px solid currentColor;border-radius:4px}
+.tab.on .glyph{background:#da291c;border-color:#da291c}
+.seg{display:flex;border:1.5px solid #111;border-radius:8px;overflow:hidden;margin-bottom:10px}
+.seg div{flex:1;text-align:center;font-size:12px;padding:7px 0}
+.seg .on{background:#111;color:#fff}
+.map{height:360px;border:1px solid #c9c4bf;border-radius:10px;position:relative;overflow:hidden;
+ background-color:#f7f7f7;
+ background-image:linear-gradient(#eceae7 1px,transparent 1px),linear-gradient(90deg,#eceae7 1px,transparent 1px);
+ background-size:40px 40px}
+.blk{position:absolute;background:#e3efe6;border:1px solid #cfe0d4;border-radius:3px}
+.wat{position:absolute;background:#e4eef6;border:1px solid #cfe0ea;border-radius:3px}
+.mk{position:absolute;width:26px;height:26px;border-radius:50%;background:#da291c;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.rowline{display:flex;justify-content:space-between;align-items:center;border:1px solid #e2ded9;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:11.5px}
+.label{font-size:12px;color:#717171;letter-spacing:.04em}
+</style></head><body>
+
+<div class="stage">
+  <div class="phone">
+    <div class="status"><span>9:41</span><span>&#9632;&#9632;&#9632;</span></div>
+    <div class="pad">
+      <div class="search"><span class="lens"></span>Search restaurants or dishes</div>
+      <div class="chips">
+        <span class="chip on">Filipino</span><span class="chip">Chicken</span><span class="chip">Pizza</span><span class="chip">Coffee</span><span class="chip">Dessert</span>
+      </div>
+      <div class="filters"><span class="fchip">Max &#8369;2</span><span class="fchip">&#8804; 5 km</span><span class="fchip">Open now</span></div>
+      <div class="card">
+        <div class="thumb"></div>
+        <div class="cbody">
+          <div class="line dark w60"></div>
+          <div class="line w75"></div>
+          <div class="meta"><span class="star">&#9733;</span> 4.6 <span class="dot"></span> <span class="tag">Open</span> <span class="dot"></span> 1.2 km <span class="dot"></span> &#8369;&#8369;</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="thumb"></div>
+        <div class="cbody">
+          <div class="line dark w40"></div>
+          <div class="line w60"></div>
+          <div class="meta"><span class="star">&#9733;</span> 4.4 <span class="dot"></span> <span class="tag">Open</span> <span class="dot"></span> 2.0 km <span class="dot"></span> &#8369;</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="thumb"></div>
+        <div class="cbody">
+          <div class="line dark w75"></div>
+          <div class="line w40"></div>
+          <div class="meta"><span class="star">&#9733;</span> 4.8 <span class="dot"></span> Closed <span class="dot"></span> 3.4 km <span class="dot"></span> &#8369;&#8369;&#8369;</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="thumb"></div>
+        <div class="cbody">
+          <div class="line dark w40"></div>
+          <div class="line w60"></div>
+          <div class="meta"><span class="star">&#9733;</span> 4.1 <span class="dot"></span> <span class="tag">Open</span> <span class="dot"></span> 4.9 km <span class="dot"></span> &#8369;</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="thumb"></div>
+        <div class="cbody">
+          <div class="line dark w60"></div>
+          <div class="line w75"></div>
+          <div class="meta"><span class="star">&#9733;</span> 4.7 <span class="dot"></span> <span class="tag">Open</span> <span class="dot"></span> 0.8 km <span class="dot"></span> &#8369;&#8369;</div>
+        </div>
+      </div>
+    </div>
+    <div class="tabbar">
+      <div class="tab on"><span class="glyph"></span>Home</div><div class="tab"><span class="glyph"></span>Saved</div><div class="tab"><span class="glyph"></span>Reservations</div><div class="tab"><span class="glyph"></span>Account</div>
+    </div>
+  </div>
+  <div class="label">List mode</div>
+</div>
+
+<div class="stage">
+  <div class="phone">
+    <div class="status"><span>9:41</span><span>&#9632;&#9632;&#9632;</span></div>
+    <div class="pad">
+      <div class="search"><span class="lens"></span>Search restaurants or dishes</div>
+      <div class="filters"><span class="fchip">Filipino</span><span class="fchip">&#8369;&#8369;</span><span class="fchip">5 km</span></div>
+      <div class="seg"><div>List</div><div class="on">Map</div></div>
+      <div class="map">
+        <div class="blk" style="left:24px;top:30px;width:110px;height:70px"></div>
+        <div class="blk" style="left:250px;top:120px;width:90px;height:64px"></div>
+        <div class="wat" style="left:170px;top:40px;width:78px;height:46px"></div>
+        <div class="blk" style="left:60px;top:250px;width:130px;height:70px"></div>
+        <div class="wat" style="left:250px;top:280px;width:80px;height:50px"></div>
+        <span class="mk" style="left:80px;top:120px">1</span>
+        <span class="mk" style="left:200px;top:180px">2</span>
+        <span class="mk" style="left:130px;top:230px">3</span>
+        <span class="mk" style="left:290px;top:80px">4</span>
+        <span class="mk" style="left:60px;top:300px">5</span>
+      </div>
+      <div class="rowline"><span>1. Adobo House</span><span class="tag">1.2 km</span></div>
+      <div class="rowline"><span>2. Sisig Corner</span><span class="tag">2.0 km</span></div>
+      <div class="rowline"><span>3. Kape Yelo</span><span class="tag">3.4 km</span></div>
+      <div class="rowline"><span>4. Lutong Bahay</span><span class="tag">0.9 km</span></div>
+      <div class="rowline"><span>5. Grill Station</span><span class="tag">4.2 km</span></div>
+    </div>
+    <div class="tabbar">
+      <div class="tab on"><span class="glyph"></span>Home</div><div class="tab"><span class="glyph"></span>Saved</div><div class="tab"><span class="glyph"></span>Reservations</div><div class="tab"><span class="glyph"></span>Account</div>
+    </div>
+  </div>
+  <div class="label">Map mode</div>
+</div>
+
+</body></html>

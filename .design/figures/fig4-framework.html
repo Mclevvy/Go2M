@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1200px;height:730px;overflow:hidden}
+body{background:#fff;color:#111;font-family:"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:18px 30px}
+.band{display:flex;gap:22px;border:2px solid #111;border-radius:12px;padding:18px 22px}
+.tag{flex:0 0 190px;background:#111;color:#fff;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tag b{font-size:22px;letter-spacing:.12em}
+.tag span{font-size:13px;color:#c9c4bf;letter-spacing:.02em;text-align:center;padding:0 6px;line-height:1.25}
+.body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:9px}
+.row{display:flex;gap:12px;font-size:23px;line-height:1.3;color:#1a1a1a}
+.row i{flex:0 0 128px;font-style:normal;font-weight:700;font-size:18px;letter-spacing:.08em;text-transform:uppercase;color:#da291c;padding-top:3px}
+.row p{flex:1}
+.step{display:flex;align-items:center;gap:16px}
+.step .n{width:34px;height:34px;border-radius:50%;background:#da291c;color:#fff;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 34px}
+.step b{font-size:23px;letter-spacing:.02em;flex:0 0 225px}
+.step span{font-size:21px;color:#333;flex:1}
+.down{align-self:center;font-size:26px;color:#8a8178;line-height:1;margin:-8px 0}
+.arrow{align-self:center;width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:18px solid #8a8178;margin:-6px 0}
+</style></head><body>
+
+<div class="band">
+  <div class="tag"><b>INPUT</b><span>what must exist</span></div>
+  <div class="body">
+    <div class="row"><i>Knowledge</i><p>Angular standalone components, Ionic UI patterns, NoSQL modelling, Firestore rule semantics, geohash indexing, Android push</p></div>
+    <div class="row"><i>Software</i><p>Angular 22 &#183; Ionic 9 &#183; Capacitor 8 &#183; Firebase Auth, Firestore, FCM &#183; Cloudflare Worker &#183; Supabase Storage &#183; Vitest</p></div>
+    <div class="row"><i>Data</i><p>Listings, menus, promotions, hours &#183; reviews and revisions, reservations, messages &#183; profiles, preferences, favourites, devices</p></div>
+  </div>
+</div>
+
+<div class="arrow"></div>
+
+<div class="band">
+  <div class="tag"><b>PROCESS</b><span>how a request is served</span></div>
+  <div class="body">
+    <div class="step"><span class="n">1</span><b>Angular client</b><span> &mdash; discovery, search, reviews, reservations, uploads</span></div>
+    <div class="step"><span class="n">2</span><b>Firestore rules</b><span> &mdash; every read and write checked by role, ownership, field allowlist</span></div>
+    <div class="step"><span class="n">3</span><b>Cloudflare Worker</b><span> &mdash; push, rating recount, promotion fan-out, reservation acknowledgement</span></div>
+  </div>
+</div>
+
+<div class="arrow"></div>
+
+<div class="band">
+  <div class="tag"><b>OUTPUT</b><span>what the user gets</span></div>
+  <div class="body">
+    <div class="step"><span class="n">1</span><b>Customer app</b><span> &mdash; nearby places on a list or map, reviews, reservations, chat</span></div>
+    <div class="step"><span class="n">2</span><b>Owner dashboard</b><span> &mdash; listing, menu, promotions, reservation queue, daily statistics</span></div>
+    <div class="step"><span class="n">3</span><b>Admin console</b><span> &mdash; accounts, listings, reports, reviews, categories, configuration</span></div>
+  </div>
+</div>
+
+</body></html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1500px;height:1330px;overflow:hidden}
+body{background:#fff;color:#111;font-family:"Segoe UI",system-ui,sans-serif;position:relative}
+.node{position:absolute;background:#fff;border:2px solid #111;border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:27px;font-weight:600}
+.oval{border-radius:999px}
+.vline{position:absolute;width:3px;background:#111}
+.hline{position:absolute;height:3px;background:#111}
+.tri{position:absolute;width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:15px solid #111}
+.lbl{position:absolute;font-size:20px;color:#717171;background:#fff;padding:0 5px}
+.dia{position:absolute}
+.dia .tx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:600}
+.band{position:absolute;border:2px solid #c9c4bf;border-radius:14px;background:#fcfbfa}
+.bhead{position:absolute;color:#fff;font-size:24px;letter-spacing:.16em;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:8px}
+.route{position:absolute;width:400px;height:56px;border-width:2px}
+.rlist{position:absolute;width:400px;background:#fff;border:1px solid #c9c4bf;border-radius:10px;padding:12px 16px;font-size:22px;line-height:1.45;color:#222}
+.rlist span{display:block}
+.rlist span + span{border-top:1px solid #ece8e4;margin-top:6px;padding-top:6px}
+</style></head><body>
+
+<div class="node oval" style="left:615px;top:24px;width:270px;height:60px">App start</div>
+<div class="vline" style="left:748px;top:84px;height:26px"></div>
+<div class="node" style="left:535px;top:110px;width:430px;height:58px;font-size:24px">Root redirects to /tabs</div>
+<div class="vline" style="left:748px;top:168px;height:26px"></div>
+<div class="lbl" style="left:760px;top:174px">authGuard</div>
+
+<div class="dia" style="left:608px;top:196px;width:280px;height:110px">
+  <svg width="280" height="110" viewBox="0 0 280 110"><polygon points="140,3 277,55 140,107 3,55" fill="#fff" stroke="#111" stroke-width="3"/></svg>
+  <div class="tx">Signed in?</div>
+</div>
+
+<div class="hline" style="left:498px;top:251px;width:107px"></div>
+<div class="tri" style="left:487px;top:241px;transform:rotate(90deg)"></div>
+<div class="lbl" style="left:530px;top:224px">No</div>
+<div class="node" style="left:210px;top:214px;width:280px;height:74px;font-size:23px">Login / reset password</div>
+
+<div class="vline" style="left:350px;top:288px;height:60px"></div>
+<div class="hline" style="left:350px;top:348px;width:398px"></div>
+<div class="lbl" style="left:430px;top:322px">signed in</div>
+<div class="vline" style="left:746px;top:346px;height:36px"></div>
+
+<div class="lbl" style="left:760px;top:352px">Yes</div>
+<div class="dia" style="left:628px;top:384px;width:240px;height:104px">
+  <svg width="240" height="104" viewBox="0 0 240 104"><polygon points="120,3 237,52 120,101 3,52" fill="#fff" stroke="#111" stroke-width="3"/></svg>
+  <div class="tx">Role?</div>
+</div>
+
+<div class="vline" style="left:748px;top:488px;height:34px"></div>
+<div class="hline" style="left:250px;top:522px;width:996px"></div>
+<div class="vline" style="left:250px;top:522px;height:38px"></div>
+<div class="vline" style="left:748px;top:522px;height:38px"></div>
+<div class="vline" style="left:1246px;top:522px;height:38px"></div>
+<div class="tri" style="left:239px;top:560px"></div>
+<div class="tri" style="left:737px;top:560px"></div>
+<div class="tri" style="left:1235px;top:560px"></div>
+
+<div class="band" style="left:30px;top:580px;width:440px;height:720px"></div>
+<div class="band" style="left:525px;top:580px;width:440px;height:720px"></div>
+<div class="band" style="left:1020px;top:580px;width:440px;height:720px"></div>
+<div class="bhead" style="left:30px;top:580px;width:440px;height:44px;background:#111">CUSTOMER</div>
+<div class="bhead" style="left:525px;top:580px;width:440px;height:44px;background:#111">OWNER</div>
+<div class="bhead" style="left:1020px;top:580px;width:440px;height:44px;background:#111">ADMIN</div>
+
+<!-- customer -->
+<div class="node route" style="left:50px;top:648px;font-size:23px">/tabs/discover</div>
+<div class="vline" style="left:249px;top:704px;height:26px"></div>
+<div class="tri" style="left:238px;top:728px"></div>
+<div class="node route" style="left:50px;top:748px;font-size:23px">/tabs/place/{id}</div>
+<div class="vline" style="left:249px;top:804px;height:26px"></div>
+<div class="tri" style="left:238px;top:828px"></div>
+<div class="rlist" style="left:50px;top:848px;height:280px">
+  <span>Save or report a listing</span>
+  <span>Review, edit, revisions archived</span>
+  <span>Reserve within the 90-day window</span>
+  <span>Message the owner</span>
+  <span>Ratings shown, never written</span>
+</div>
+<div class="vline" style="left:249px;top:1128px;height:26px"></div>
+<div class="tri" style="left:238px;top:1152px"></div>
+<div class="node" style="left:50px;top:1172px;width:400px;height:58px;font-size:23px">Back to tab bar</div>
+
+<!-- owner -->
+<div class="node" style="left:545px;top:648px;width:400px;height:44px;font-size:21px;border-style:dashed;font-weight:400">restaurantGuard</div>
+<div class="vline" style="left:744px;top:692px;height:24px"></div>
+<div class="tri" style="left:733px;top:714px"></div>
+<div class="node route" style="left:545px;top:734px;font-size:23px">/tabs/manage</div>
+<div class="vline" style="left:744px;top:790px;height:26px"></div>
+<div class="tri" style="left:733px;top:814px"></div>
+<div class="rlist" style="left:545px;top:834px;height:330px">
+  <span>Listing edit, click-to-pin map</span>
+  <span>Menu CRUD, photos, availability</span>
+  <span>Hours, temporary closure</span>
+  <span>Reservation queue</span>
+  <span>Reply once, report a review</span>
+  <span>Promotion fan-out</span>
+  <span>Daily views and saves</span>
+</div>
+<div class="vline" style="left:744px;top:1164px;height:26px"></div>
+<div class="tri" style="left:733px;top:1188px"></div>
+<div class="node" style="left:545px;top:1208px;width:400px;height:58px;font-size:23px">Back to tab bar</div>
+
+<!-- admin -->
+<div class="node" style="left:1040px;top:648px;width:400px;height:44px;font-size:21px;border-style:dashed;font-weight:400">adminGuard</div>
+<div class="vline" style="left:1239px;top:692px;height:24px"></div>
+<div class="tri" style="left:1228px;top:714px"></div>
+<div class="node route" style="left:1040px;top:734px;font-size:23px">/admin</div>
+<div class="vline" style="left:1239px;top:790px;height:26px"></div>
+<div class="tri" style="left:1228px;top:814px"></div>
+<div class="rlist" style="left:1040px;top:834px;height:330px">
+  <span>Dashboard statistics</span>
+  <span>Users: enable, disable</span>
+  <span>Listings: approve, suspend</span>
+  <span>Reports and review reports</span>
+  <span>Reviews with revisions</span>
+  <span>Categories taxonomy</span>
+  <span>System configuration</span>
+</div>
+<div class="vline" style="left:1239px;top:1164px;height:26px"></div>
+<div class="tri" style="left:1228px;top:1188px"></div>
+<div class="node" style="left:1040px;top:1208px;width:400px;height:58px;font-size:23px">Back to console</div>
+
+</body></html>

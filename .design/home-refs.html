@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go2M — Home refs: A Night shelves × B Day shelves</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{ --red:#da291c; --pop:'Poppins',ui-sans-serif,sans-serif; }
+*{ box-sizing:border-box; }
+html,body{ margin:0; }
+body{ background:#ececee; color:#1b1b1e; font-family:var(--pop); -webkit-font-smoothing:antialiased; }
+img{ display:block; }
+button{ font:inherit; background:none; border:0; padding:0; cursor:pointer; color:inherit; }
+:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+svg{ display:block; }
+.gry{ filter:grayscale(1); opacity:.82; }
+
+/* ---------- page chrome (not part of any direction) ---------- */
+.wrap{ display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+.hd{ text-align:center; padding:30px 20px 4px; }
+.hd h1{ font-size:15px; font-weight:700; margin:0; letter-spacing:.02em; }
+.hd p{ font-size:11px; color:#6d6d72; margin:4px 0 0; }
+.stage{ display:flex; gap:32px; padding:16px 24px 6px; align-items:flex-start; overflow-x:auto; }
+.unit{ display:flex; flex-direction:column; gap:8px; width:375px; flex:none; }
+.tag{ font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+.tag b{ color:var(--red); margin-right:8px; font-weight:800; }
+.ph{ width:375px; height:812px; border-radius:24px; outline:3px solid #26262a; overflow:hidden; flex:none; }
+.cap{ font-size:11px; line-height:1.55; color:#63636a; margin:0; }
+.foot{ text-align:center; padding:14px 20px 30px; font-size:12px; color:#6d6d72; line-height:1.6; }
+.foot .mix{ font-weight:600; color:#1b1b1e; }
+
+/* ---------- shared inside frames ---------- */
+.sbar{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:#9a9aa0 transparent; }
+.sbar::-webkit-scrollbar{ width:5px; }
+.sbar::-webkit-scrollbar-thumb{ background:#9a9aa0; border-radius:3px; }
+.sh{ scrollbar-width:none; }
+.sh::-webkit-scrollbar{ display:none; }
+.shot{ position:relative; overflow:hidden; background:#f2f2f4; }
+.shot img{ width:100%; height:100%; object-fit:cover; }
+.hrt{ position:absolute; top:5px; right:5px; width:26px; height:26px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(0,0,0,.42); color:#fff; }
+.hrt svg{ width:13px; height:13px; }
+.hrt.on{ color:#fff; background:var(--red); }
+
+/* =========================================================
+   A · Night shelves — Spotify structure, Airbnb photography
+   ========================================================= */
+.fA{ position:relative; display:flex; flex-direction:column; height:100%;
+  background:#121212; color:#fff; font-family:var(--pop); }
+
+/* sticky 56px header: logo + GO2M · search · bell(dot) · avatar */
+.aHd{ flex:none; height:56px; display:flex; align-items:center; gap:4px;
+  padding:0 12px; border-bottom:1px solid #2a2a2a; }
+.aHd img{ height:18px; width:auto; flex:none; margin-right:4px; }
+.aWm{ font-size:11px; font-weight:800; letter-spacing:.2em; flex:none; }
+.aIb{ width:34px; height:34px; border-radius:50%; flex:none;
+  display:flex; align-items:center; justify-content:center; color:#fff; position:relative; }
+.aIb svg{ width:20px; height:20px; }
+.aBell::after{ content:""; position:absolute; top:6px; right:7px; width:7px; height:7px;
+  border-radius:50%; background:var(--red); border:2px solid #121212; }
+.aAv{ flex:none; width:26px; height:26px; margin-left:4px; border-radius:50%;
+  background:#2a2a2a; border:1px solid #3a3a3a; display:flex; align-items:center;
+  justify-content:center; font-size:11px; font-weight:700; color:#fff; }
+.push{ margin-left:auto; }
+
+/* category rail: 64px tiles, 22px line icon over 10px label */
+.aRail{ display:flex; gap:8px; padding:4px 14px; }
+.aCat{ flex:none; width:64px; display:flex; flex-direction:column; align-items:center;
+  gap:3px; padding:7px 0 5px; background:#1f1f1f; border:1px solid #1f1f1f;
+  border-radius:10px; color:#b3b3b3; }
+.aCat svg{ width:22px; height:22px; }
+.aCat span{ font-size:10px; font-weight:600; line-height:1; white-space:nowrap; }
+.aCat.on{ background:#2a1211; border-color:var(--red); color:var(--red); }
+.aCat.on span{ font-weight:700; }
+
+/* section headers: 20/800 + right slot */
+.aSecH{ display:flex; align-items:center; justify-content:space-between;
+  padding:0 14px; margin-top:8px; }
+.aSecH h2{ margin:0; font-size:20px; font-weight:800; letter-spacing:-.01em;
+  line-height:24px; color:#fff; }
+.aSee{ font-size:11px; font-weight:600; color:#b3b3b3; padding:2px 0; }
+.aNear{ font-size:11px; font-weight:500; color:#b3b3b3; font-variant-numeric:tabular-nums; }
+
+/* shelf: 132px cards, 1:1 photo 8px radius, 13/700 name, 11px grey meta */
+.aShelf{ display:flex; gap:10px; padding:6px 0 2px 14px; }
+.aCd{ flex:none; width:132px; background:#181818; border-radius:10px; padding:5px; }
+.shotA{ aspect-ratio:1/1; border-radius:8px; background:#232323; }
+.aCd .nm{ margin-top:5px; font-size:13px; font-weight:700; line-height:16px; color:#fff;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.aCd .mt, .aT .mt{ margin-top:1px; font-size:11px; font-weight:500; line-height:14px;
+  color:#b3b3b3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums; }
+.aT .nm{ margin-top:4px; font-size:13px; font-weight:700; line-height:16px; color:#fff;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.aChip{ display:inline-block; background:var(--red); color:#fff; border-radius:4px;
+  padding:0 4px; font-size:10px; font-weight:700; line-height:12px; letter-spacing:.02em; }
+.cx{ color:#8a8a90; font-weight:600; }
+
+/* offers: one full-width flat red card */
+.aOf{ margin:8px 14px 0; background:var(--red); border-radius:12px;
+  display:flex; align-items:center; gap:10px; padding:10px 14px; }
+.aOfP{ font-size:14px; font-weight:800; line-height:19px; color:#fff; }
+.aOfN{ margin-top:1px; font-size:12px; font-weight:500; line-height:16px;
+  color:rgba(255,255,255,.88); }
+.aOf svg{ width:16px; height:16px; margin-left:auto; color:rgba(255,255,255,.9); flex:none; }
+
+/* all places: 2-col grid, 1:1 photo 8px radius + heart */
+.aGrid{ display:grid; grid-template-columns:repeat(2,1fr); column-gap:14px;
+  row-gap:12px; padding:4px 24px 20px; }
+.aT{ min-width:0; }
+
+/* floating Map pill + 56px tab bar */
+.aMap{ position:absolute; right:14px; bottom:66px; z-index:8; display:flex;
+  align-items:center; gap:7px; height:40px; padding:0 16px; border-radius:20px;
+  background:#000; color:#fff; font-size:13px; font-weight:700;
+  box-shadow:0 6px 14px rgba(0,0,0,.5); }
+.aMap i{ width:6px; height:6px; border-radius:50%; background:var(--red); }
+.aTab{ flex:none; height:56px; display:flex; background:#121212;
+  border-top:1px solid #2a2a2a; }
+.aTb{ flex:1; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:3px; color:#b3b3b3; }
+.aTb svg{ width:22px; height:22px; }
+.aTb span{ font-size:10px; font-weight:600; line-height:1; }
+.aTb.on{ color:var(--red); }
+.aTb.on span{ font-weight:700; }
+
+/* =========================================================
+   B · Day shelves — Airbnb structure, Spotify's bold shelves
+   ========================================================= */
+.fB{ position:relative; display:flex; flex-direction:column; height:100%;
+  background:#fff; color:#222; font-family:var(--pop); }
+
+/* sticky 56px header: logo + GO2M · search pill(+red button) · bell · avatar */
+.bHd{ flex:none; height:56px; display:flex; align-items:center; gap:8px; padding:0 12px; }
+.bHd img{ height:16px; width:auto; flex:none; }
+.bWm{ font-size:10px; font-weight:800; letter-spacing:.18em; flex:none; }
+.bPill{ flex:1; min-width:0; height:36px; display:flex; align-items:center;
+  background:#fff; border:1px solid #ddd; border-radius:18px;
+  box-shadow:0 1px 2px rgba(0,0,0,.08); padding:0 4px 0 12px; }
+.bPill input{ flex:1; min-width:0; border:0; outline:0; font:500 12px var(--pop);
+  color:#222; background:none; }
+.bPill input::placeholder{ color:#8a8a8e; }
+.bGo{ flex:none; width:26px; height:26px; border-radius:13px; background:var(--red);
+  display:flex; align-items:center; justify-content:center; color:#fff; }
+.bGo svg{ width:14px; height:14px; }
+.bIb{ width:32px; height:32px; border-radius:50%; flex:none;
+  display:flex; align-items:center; justify-content:center; color:#222; position:relative; }
+.bIb svg{ width:20px; height:20px; }
+.bBell::after{ content:""; position:absolute; top:5px; right:6px; width:7px; height:7px;
+  border-radius:50%; background:var(--red); border:2px solid #fff; }
+.bAv{ flex:none; width:26px; height:26px; border-radius:50%;
+  background:#f2f2f2; border:1px solid #ddd; display:flex; align-items:center;
+  justify-content:center; font-size:11px; font-weight:700; color:#222; }
+
+/* category rail: 56px tabs, 24px line icon + 10px label, 2px black underline when active */
+.bRail{ display:flex; gap:6px; padding:6px 12px 2px; }
+.bCat{ flex:none; width:56px; display:flex; flex-direction:column; align-items:center;
+  gap:3px; padding-bottom:5px; border-bottom:2px solid transparent; color:#717171; }
+.bCat svg{ width:24px; height:24px; }
+.bCat span{ font-size:10px; font-weight:600; line-height:1; white-space:nowrap; }
+.bCat.on{ border-bottom-color:#222; color:#222; }
+.bCat.on span{ font-weight:700; }
+
+.bSecH{ display:flex; align-items:center; justify-content:space-between;
+  padding:0 14px; margin-top:12px; }
+.bSecH h2{ margin:0; font-size:20px; font-weight:800; letter-spacing:-.01em;
+  line-height:25px; color:#222; }
+.bSee{ font-size:11px; font-weight:600; color:#717171; padding:2px 0; }
+.bNear{ font-size:11px; font-weight:500; color:#717171; font-variant-numeric:tabular-nums; }
+
+/* shelf: 160px cards, 4:3 photo 12px radius, 14/600 name, 12px muted meta */
+.bShelf{ display:flex; gap:10px; padding:8px 0 2px 14px; }
+.bCd{ flex:none; width:160px; }
+.shotB{ aspect-ratio:4/3; border-radius:12px; }
+.bCd .nm{ margin-top:6px; font-size:14px; font-weight:600; line-height:18px; color:#222;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bCd .mt, .bT .mt{ margin-top:2px; font-size:12px; font-weight:500; line-height:15px;
+  color:#717171; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums; }
+.bT .nm{ margin-top:6px; font-size:14px; font-weight:600; line-height:18px; color:#222;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bPro{ color:var(--red); font-weight:700; }
+.cxL{ color:#6e6e74; font-weight:600; }
+
+/* offers: light row of two tiles */
+.bOffers{ display:flex; gap:10px; padding:12px 14px 0; }
+.bOf{ flex:1; min-width:0; background:#f7f7f7; border-radius:12px; padding:10px 12px; }
+.bOfP{ font-size:14px; font-weight:700; line-height:18px; color:var(--red); }
+.bOfN{ margin-top:1px; font-size:12px; font-weight:500; line-height:15px; color:#222;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* all places grid */
+.bGrid{ display:grid; grid-template-columns:repeat(2,1fr); column-gap:10px;
+  row-gap:14px; padding:6px 14px 20px; }
+.bT{ min-width:0; }
+
+/* floating Map pill + 56px tab bar */
+.bMap{ position:absolute; left:50%; transform:translateX(-50%); bottom:66px; z-index:8;
+  display:flex; align-items:center; gap:7px; height:40px; padding:0 16px;
+  border-radius:20px; background:#fff; border:1px solid #ddd; color:#222;
+  font-size:13px; font-weight:700; box-shadow:0 6px 14px rgba(0,0,0,.14); }
+.bMap svg{ width:16px; height:16px; color:#222; }
+.bTab{ flex:none; height:56px; display:flex; background:#fff; border-top:1px solid #ececee; }
+.bTb{ flex:1; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:3px; color:#717171; }
+.bTb svg{ width:22px; height:22px; }
+.bTb span{ font-size:10px; font-weight:600; line-height:1; }
+.bTb.on{ color:#222; }
+.bTb.on span{ font-weight:700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hd">
+    <h1>Go2M — Home refs: A Night shelves × B Day shelves</h1>
+    <p>Airbnb × Spotify · same 10 places · open 7 · closed 3 · Poppins 400–800 · scroll inside each frame · measured at 375×812.</p>
+  </div>
+
+  <!-- shared svg sprite -->
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.3 9.8a5.7 5.7 0 0 1 11.4 0c0 4.5 1.6 5.7 1.6 5.7H4.7s1.6-1.2 1.6-5.7z"/><path d="M10.2 18.8a2 2 0 0 0 3.6 0"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.53L12 21.35z"/></symbol>
+    <symbol id="i-heart-o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.3l-1.2-1.1C6.1 14.9 3.4 12.4 3.4 9.2c0-2.6 2-4.6 4.6-4.6 1.5 0 2.9.7 3.8 1.8h.4c.9-1.1 2.3-1.8 3.8-1.8 2.6 0 4.6 2 4.6 4.6 0 3.2-2.7 5.7-7.4 10l-1.2 1.1z"/></symbol>
+    <symbol id="i-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.6"/><polygon points="15.3 8.7 13.3 13.3 8.7 15.3 10.7 10.7" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5l6.5-3 5 3L21 3.5v14l-6.5 3-5-3-6.5 3z"/><path d="M9.5 3.5v14M14.5 6.5v14"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M19.5 4.5h-15A1.5 1.5 0 0 0 3 6v9.5A1.5 1.5 0 0 0 4.5 17H7v3.5L11.8 17h7.7A1.5 1.5 0 0 0 21 15.5V6a1.5 1.5 0 0 0-1.5-1.5z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20c1.3-3.6 3.9-5.4 7-5.4s5.7 1.8 7 5.4"/></symbol>
+    <symbol id="c-lunch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 0 16 0z"/><path d="M7.5 21.2h9"/></symbol>
+    <symbol id="c-curry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 0 16 0z"/><path d="M12.5 3l4.5 7M18.5 3.5l-3.5 6.5"/></symbol>
+    <symbol id="c-coffee" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5h11.5v5a4.5 4.5 0 0 1-4.5 4.5h-2.5A4.5 4.5 0 0 1 5 13.5v-5z"/><path d="M16.5 9.8h1.2a2.4 2.4 0 0 1 0 4.8h-1.4"/><path d="M9 3.5v3M13 3.5v3"/></symbol>
+    <symbol id="c-bake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 10.5c0-2.3 2.9-4 6.5-4s6.5 1.7 6.5 4v5.8a1.7 1.7 0 0 1-1.7 1.7H7.2a1.7 1.7 0 0 1-1.7-1.7z"/><path d="M10 8.8l1.2 2.6M14 8.8l-1.2 2.6"/></symbol>
+    <symbol id="c-sushi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4.5" y="7.5" width="15" height="9.5" rx="4"/><circle cx="12" cy="12.2" r="2.5"/></symbol>
+    <symbol id="c-pizza" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21L5.4 6C7.2 4.8 9.5 4.2 12 4.2s4.8.6 6.6 1.8L12 21z"/><circle cx="10.2" cy="9.3" r="1.1" fill="currentColor" stroke="none"/><circle cx="14" cy="9.3" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="13.5" r="1.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="c-vegan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 4.5C20 14 14 20 5.5 20 6.2 10.5 11.5 5.2 20 4.5z"/><path d="M17 7.5C13.5 9 10 12.5 8.2 16.5" stroke-linecap="round"/></symbol>
+    <symbol id="c-late" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.5 6.5 0 0 0 9.7 9.7z"/></symbol>
+  </svg>
+
+  <div class="stage">
+
+    <!-- ============ A · NIGHT SHELVES (Spotify structure, Airbnb photography) ============ -->
+    <div class="unit">
+      <div class="tag"><b>A</b> Night shelves — Spotify structure, Airbnb photography</div>
+      <div class="ph">
+        <div class="fA">
+
+          <div class="aHd">
+            <img src="../src/assets/logo-mark.png" alt="Go2M logo">
+            <span class="aWm">GO2M</span>
+            <button class="aIb push" type="button" aria-label="Search"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+            <button class="aIb aBell" type="button" aria-label="Notifications, 1 unread"><svg aria-hidden="true"><use href="#i-bell"/></svg></button>
+            <span class="aAv" role="img" aria-label="Profile — G">G</span>
+          </div>
+
+          <div class="sbar">
+
+            <div class="aRail sh" aria-label="Categories">
+              <button class="aCat on" type="button" aria-pressed="true"><svg aria-hidden="true"><use href="#c-lunch"/></svg><span>Lunch</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-curry"/></svg><span>Curry</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-coffee"/></svg><span>Coffee</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-bake"/></svg><span>Bakery</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-sushi"/></svg><span>Sushi</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-pizza"/></svg><span>Pizza</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-vegan"/></svg><span>Vegan</span></button>
+              <button class="aCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-late"/></svg><span>Late</span></button>
+            </div>
+
+            <div class="aSecH"><h2>Open now</h2><span class="aSee">See all</span></div>
+            <div class="aShelf sh">
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt on" type="button" aria-label="Save Ceylon Spice House" aria-pressed="true"><svg aria-hidden="true"><use href="#i-heart"/></svg></button></div><div class="nm">Ceylon Spice House</div><div class="mt">★ 4.8 · 0.4 km</div></div>
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save The Green Bowl"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">The Green Bowl</div><div class="mt">★ 4.6 · 0.8 km</div></div>
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Mama Rosa's"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Mama Rosa's</div><div class="mt">★ 4.7 · 1.1 km</div></div>
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Sunrise Bakery"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Sunrise Bakery</div><div class="mt">★ 4.9 · 1.9 km</div></div>
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Tofu &amp; Co"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Tofu &amp; Co</div><div class="mt">★ 4.4 · 2.2 km</div></div>
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Curry Leaf"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Curry Leaf</div><div class="mt">★ 4.2 · 3.0 km</div></div>
+              <div class="aCd"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Noodle Bar"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Noodle Bar</div><div class="mt"><span class="aChip">New</span> · 3.4 km</div></div>
+            </div>
+
+            <div class="aOf">
+              <div><div class="aOfP">20% off</div><div class="aOfN">Ceylon Spice House</div></div>
+              <svg aria-hidden="true"><use href="#i-arr"/></svg>
+            </div>
+
+            <div class="aSecH"><h2>All places</h2><span class="aNear">24 nearby</span></div>
+            <div class="aGrid">
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt on" type="button" aria-label="Save Ceylon Spice House" aria-pressed="true"><svg aria-hidden="true"><use href="#i-heart"/></svg></button></div><div class="nm">Ceylon Spice House</div><div class="mt">★ 4.8 · 0.4 km · <span class="aChip">20% off</span></div></div>
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save The Green Bowl"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">The Green Bowl</div><div class="mt">★ 4.6 · 0.8 km</div></div>
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Mama Rosa's"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Mama Rosa's</div><div class="mt">★ 4.7 · 1.1 km</div></div>
+              <div class="aT"><div class="shot shotA"><img class="gry" src="https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Kebab Lane"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Kebab Lane</div><div class="mt">★ 4.3 · 1.4 km · <span class="cx">Closed</span></div></div>
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Sunrise Bakery"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Sunrise Bakery</div><div class="mt">★ 4.9 · 1.9 km</div></div>
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Tofu &amp; Co"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Tofu &amp; Co</div><div class="mt">★ 4.4 · 2.2 km</div></div>
+              <div class="aT"><div class="shot shotA"><img class="gry" src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Blue Fig"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Blue Fig</div><div class="mt">★ 4.5 · 2.6 km · <span class="cx">Closed</span></div></div>
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Curry Leaf"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Curry Leaf</div><div class="mt">★ 4.2 · 3.0 km</div></div>
+              <div class="aT"><div class="shot shotA"><img src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Noodle Bar"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Noodle Bar</div><div class="mt"><span class="aChip">New</span> · 3.4 km</div></div>
+              <div class="aT"><div class="shot shotA"><img class="gry" src="https://images.unsplash.com/photo-1552566626-52f8b828add9?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Cafe Mocha"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Cafe Mocha</div><div class="mt">★ 4.1 · 4.2 km · <span class="cx">Closed</span></div></div>
+            </div>
+
+          </div>
+
+          <button class="aMap" type="button" aria-label="Open map"><i aria-hidden="true"></i>Map</button>
+          <div class="aTab">
+            <button class="aTb on" type="button" aria-current="page"><svg aria-hidden="true"><use href="#i-compass"/></svg><span>Discover</span></button>
+            <button class="aTb" type="button"><svg aria-hidden="true"><use href="#i-map"/></svg><span>Map</span></button>
+            <button class="aTb" type="button"><svg aria-hidden="true"><use href="#i-msg"/></svg><span>Messages</span></button>
+            <button class="aTb" type="button"><svg aria-hidden="true"><use href="#i-user"/></svg><span>Profile</span></button>
+          </div>
+
+        </div>
+      </div>
+      <p class="cap">Borrowed from Airbnb: photo-first cards — 1:1 photos with 8px radius, heart overlays, ★ 4.8 · 0.4 km meta lines, See all on every shelf header.<br>Borrowed from Spotify: #121212 canvas with #181818 shelf cards, sticky search·bell·avatar header, 64px icon-tile category rail, flat red promo card, black Map pill + 56px bottom tab bar (red Discover).</p>
+    </div>
+
+    <!-- ============ B · DAY SHELVES (Airbnb structure, Spotify's bold shelves) ============ -->
+    <div class="unit">
+      <div class="tag"><b>B</b> Day shelves — Airbnb structure, Spotify's bold shelves</div>
+      <div class="ph">
+        <div class="fB">
+
+          <div class="bHd">
+            <img src="../src/assets/logo-mark.png" alt="Go2M logo">
+            <span class="bWm">GO2M</span>
+            <div class="bPill">
+              <input type="text" placeholder="Search destinations, food" aria-label="Search destinations, food">
+              <button class="bGo" type="button" aria-label="Search"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+            </div>
+            <button class="bIb bBell" type="button" aria-label="Notifications, 1 unread"><svg aria-hidden="true"><use href="#i-bell"/></svg></button>
+            <button class="bAv" type="button" aria-label="Profile — G">G</button>
+          </div>
+
+          <div class="sbar">
+
+            <div class="bRail sh" aria-label="Categories">
+              <button class="bCat on" type="button" aria-pressed="true"><svg aria-hidden="true"><use href="#c-lunch"/></svg><span>Lunch</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-curry"/></svg><span>Curry</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-coffee"/></svg><span>Coffee</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-bake"/></svg><span>Bakery</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-sushi"/></svg><span>Sushi</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-pizza"/></svg><span>Pizza</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-vegan"/></svg><span>Vegan</span></button>
+              <button class="bCat" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#c-late"/></svg><span>Late</span></button>
+            </div>
+
+            <div class="bSecH"><h2>Open now</h2><span class="bSee">See all</span></div>
+            <div class="bShelf sh">
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt on" type="button" aria-label="Save Ceylon Spice House" aria-pressed="true"><svg aria-hidden="true"><use href="#i-heart"/></svg></button></div><div class="nm">Ceylon Spice House</div><div class="mt">★ 4.8 · 0.4 km</div></div>
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save The Green Bowl"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">The Green Bowl</div><div class="mt">★ 4.6 · 0.8 km</div></div>
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Mama Rosa's"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Mama Rosa's</div><div class="mt">★ 4.7 · 1.1 km</div></div>
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Sunrise Bakery"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Sunrise Bakery</div><div class="mt">★ 4.9 · 1.9 km</div></div>
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Tofu &amp; Co"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Tofu &amp; Co</div><div class="mt">★ 4.4 · 2.2 km</div></div>
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Curry Leaf"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Curry Leaf</div><div class="mt">★ 4.2 · 3.0 km</div></div>
+              <div class="bCd"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Noodle Bar"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Noodle Bar</div><div class="mt"><span class="bPro">New</span> · 3.4 km</div></div>
+            </div>
+
+            <div class="bOffers">
+              <div class="bOf"><div class="bOfP">20% off</div><div class="bOfN">Ceylon Spice House</div></div>
+              <div class="bOf"><div class="bOfP">New menu</div><div class="bOfN">Noodle Bar</div></div>
+            </div>
+
+            <div class="bSecH"><h2>All places</h2><span class="bNear">24 nearby</span></div>
+            <div class="bGrid">
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt on" type="button" aria-label="Save Ceylon Spice House" aria-pressed="true"><svg aria-hidden="true"><use href="#i-heart"/></svg></button></div><div class="nm">Ceylon Spice House</div><div class="mt">★ 4.8 · 0.4 km · <span class="bPro">20% off</span></div></div>
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save The Green Bowl"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">The Green Bowl</div><div class="mt">★ 4.6 · 0.8 km</div></div>
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Mama Rosa's"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Mama Rosa's</div><div class="mt">★ 4.7 · 1.1 km</div></div>
+              <div class="bT"><div class="shot shotB"><img class="gry" src="https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Kebab Lane"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Kebab Lane</div><div class="mt">★ 4.3 · 1.4 km · <span class="cxL">Closed</span></div></div>
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Sunrise Bakery"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Sunrise Bakery</div><div class="mt">★ 4.9 · 1.9 km</div></div>
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Tofu &amp; Co"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Tofu &amp; Co</div><div class="mt">★ 4.4 · 2.2 km</div></div>
+              <div class="bT"><div class="shot shotB"><img class="gry" src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Blue Fig"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Blue Fig</div><div class="mt">★ 4.5 · 2.6 km · <span class="cxL">Closed</span></div></div>
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Curry Leaf"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Curry Leaf</div><div class="mt">★ 4.2 · 3.0 km</div></div>
+              <div class="bT"><div class="shot shotB"><img src="https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Noodle Bar"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Noodle Bar</div><div class="mt">3.4 km · <span class="bPro">New</span></div></div>
+              <div class="bT"><div class="shot shotB"><img class="gry" src="https://images.unsplash.com/photo-1552566626-52f8b828add9?w=400&q=70&auto=format&fit=crop" alt="" loading="lazy"><button class="hrt" type="button" aria-label="Save Cafe Mocha"><svg aria-hidden="true"><use href="#i-heart-o"/></svg></button></div><div class="nm">Cafe Mocha</div><div class="mt">★ 4.1 · 4.2 km · <span class="cxL">Closed</span></div></div>
+            </div>
+
+          </div>
+
+          <button class="bMap" type="button" aria-label="Open map"><svg aria-hidden="true"><use href="#i-map"/></svg>Map</button>
+          <div class="bTab">
+            <button class="bTb on" type="button" aria-current="page"><svg aria-hidden="true"><use href="#i-compass"/></svg><span>Discover</span></button>
+            <button class="bTb" type="button"><svg aria-hidden="true"><use href="#i-map"/></svg><span>Map</span></button>
+            <button class="bTb" type="button"><svg aria-hidden="true"><use href="#i-msg"/></svg><span>Messages</span></button>
+            <button class="bTb" type="button"><svg aria-hidden="true"><use href="#i-user"/></svg><span>Profile</span></button>
+          </div>
+
+        </div>
+      </div>
+      <p class="cap">Borrowed from Airbnb: white canvas with a rounded search pill + red button, underline category tabs (no pill backgrounds), 4:3 listing photos with 12px radius, floating white Map pill.<br>Borrowed from Spotify: 20/800 bold shelf headers with See all, horizontal card shelves with the next card peeking, hearts over photo scrims, 56px bottom tab bar rhythm.</p>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <p class="mix" style="margin:0">Pick A or B, or name the mix (e.g. A's dark canvas with B's search + category rail).</p>
+    <p style="margin:2px 0 0">Both frames: same 10 places, both grids identical. Offers — A: one flat red card (20% off); B: two tiles (+ New menu). Images are placeholders from home-b2.html; real listings come from Firestore.</p>
+  </footer>
+
+</div>
+</body>
+</html>
