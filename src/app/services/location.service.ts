@@ -12,6 +12,20 @@ export const DEFAULT_CENTER: Coords = { lat: 13.3117, lng: 121.4478, fallback: t
 const MAX_ATTEMPTS = 3;
 const MAX_ACCEPTABLE_ACCURACY_M = 100;
 
+// Android only settles requestPermissions() when the user answers the system
+// dialog, and no dialog is shown while the Activity is backgrounded or the
+// phone's Location switch is off — the promise then never resolves. Bound it
+// so every caller still gets an answer.
+const PERMISSION_TIMEOUT_MS = 8000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Location permission request timed out.')), ms)),
+  ]);
+}
+
 // A platform that omits the accuracy cannot be judged, so keep its fix as is.
 const isAccurate = (accuracy?: number) =>
   accuracy === undefined || (typeof accuracy === 'number' && accuracy <= MAX_ACCEPTABLE_ACCURACY_M);
@@ -28,11 +42,8 @@ const toCoords = (fix: Position): Coords => ({
 export class LocationService {
   async getPosition(): Promise<Coords> {
     try {
-      if (Capacitor.isNativePlatform()) {
-        const perm = await Geolocation.requestPermissions();
-        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
-          return DEFAULT_CENTER;
-        }
+      if (Capacitor.isNativePlatform() && !(await this.hasPermission())) {
+        return DEFAULT_CENTER;
       }
       return await this.locate();
     } catch {
@@ -42,13 +53,16 @@ export class LocationService {
 
   /** Throws if permission is denied. Used by restaurants. */
   async getPositionOrThrow(): Promise<Coords> {
-    if (Capacitor.isNativePlatform()) {
-      const perm = await Geolocation.requestPermissions();
-      if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
-        throw new Error('Location permission was denied.');
-      }
+    if (Capacitor.isNativePlatform() && !(await this.hasPermission())) {
+      throw new Error('Location permission was denied.');
     }
     return await this.locate();
+  }
+
+  /** Asks the OS for location permission, waiting at most PERMISSION_TIMEOUT_MS. */
+  private async hasPermission(): Promise<boolean> {
+    const perm = await withTimeout(Geolocation.requestPermissions(), PERMISSION_TIMEOUT_MS);
+    return perm.location === 'granted' || perm.coarseLocation === 'granted';
   }
 
   /** First fix within MAX_ACCEPTABLE_ACCURACY_M, else the best of MAX_ATTEMPTS. Throws if every read fails. */

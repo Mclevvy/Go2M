@@ -18,7 +18,7 @@ import * as L from 'leaflet';
 import { Coords, CRAVING_ICON, CRAVINGS, MenuItem, Place } from '../models/place.model';
 import { FOOD_ICONS } from '../icons/food.icons';
 import { LoaderComponent } from '../components/loader/loader.component';
-import { LocationService } from '../services/location.service';
+import { LocationService, DEFAULT_CENTER } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
 import { AnalyticsService, OwnerStats } from '../services/analytics.service';
 import { AuthService } from '../services/auth.service';
@@ -45,6 +45,7 @@ export class HomePage {
   @ViewChild('allPlaces') allPlacesRef?: ElementRef<HTMLElement>;
 
   private map?: L.Map;
+  private youMarker?: L.CircleMarker;
   private markers = L.layerGroup();
   private streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
@@ -93,6 +94,8 @@ export class HomePage {
   readonly notifications = inject(NotificationService);
 
   private welcomed = false;
+  /** Bumped on each refresh so a stale getNearby() response is dropped. */
+  private refreshSeq = 0;
 
   private loc = inject(LocationService);
   private restaurants = inject(RestaurantService);
@@ -218,9 +221,6 @@ export class HomePage {
 
   private async start() {
     try {
-      const center = await this.loc.getPosition();
-      this.center.set(center);
-
       const el = this.mapEl?.nativeElement;
       if (!el) {
         this.error.set('Map view is not ready yet.');
@@ -228,6 +228,12 @@ export class HomePage {
         await this.refresh();
         return;
       }
+
+      // Paint before asking the OS for a fix: the permission dialog can take
+      // seconds to answer, and no dialog appears at all while Location is
+      // switched off — waiting on it left the map blank.
+      const center = this.center() ?? DEFAULT_CENTER;
+      this.center.set(center);
 
       // Ionic keeps the page cached: never create a second Leaflet instance
       // on the same div (it throws "Map container is already initialized").
@@ -239,13 +245,16 @@ export class HomePage {
         this.satelliteLayer.addTo(this.map);
 
         this.markers.addTo(this.map);
-        L.circleMarker([center.lat, center.lng], {
+        this.youMarker = L.circleMarker([center.lat, center.lng], {
           radius: 8, color: '#fff', weight: 3, fillColor: '#3880ff', fillOpacity: 1,
-        }).addTo(this.map).bindTooltip('You are here');
+        }).addTo(this.map);
+        this.markFix(center);
       } else {
         this.map.setView([center.lat, center.lng], 15);
+        this.markFix(center);
       }
 
+      void this.locateMe();
       await this.refresh();
     } catch {
       this.error.set('Could not start the map. Showing the list instead.');
@@ -256,6 +265,29 @@ export class HomePage {
       // leaves it at 0px unless we invalidate twice.
       setTimeout(() => this.map?.invalidateSize(), 100);
       setTimeout(() => this.map?.invalidateSize(), 400);
+    }
+  }
+
+  /** Moves the provisional centre onto the real fix once the OS answers. */
+  private async locateMe() {
+    const center = await this.loc.getPosition();
+    this.center.set(center);
+    this.map?.setView([center.lat, center.lng], 15);
+    this.markFix(center);
+    await this.refresh();
+    if (center.fallback && !this.error()) {
+      this.error.set('Showing Calapan. Turn on Location and allow access, then tap the locate button.');
+    }
+  }
+
+  /** The dot is only called "You are here" once a real fix backs it. */
+  private markFix(center: Coords) {
+    if (!this.youMarker) return;
+    this.youMarker.setLatLng([center.lat, center.lng]);
+    if (center.fallback) {
+      this.youMarker.unbindTooltip();
+    } else {
+      this.youMarker.bindTooltip('You are here');
     }
   }
 
@@ -271,10 +303,16 @@ export class HomePage {
   private async refresh() {
     const center = this.center();
     if (center) {
+      // Two refreshes can be in flight (the provisional centre, then the real
+      // fix), so a slow response from the earlier one must not win.
+      const seq = ++this.refreshSeq;
       try {
-        this.allPlaces.set(await this.restaurants.getNearby(center, 30000));
+        const places = await this.restaurants.getNearby(center, 30000);
+        if (seq !== this.refreshSeq) return;
+        this.allPlaces.set(places);
         this.error.set('');
       } catch {
+        if (seq !== this.refreshSeq) return;
         this.error.set('Could not load restaurants. Check your connection.');
       }
       this.applyFilters();
@@ -390,12 +428,13 @@ export class HomePage {
       || this.maxDistance() > 0 || this.openOnly();
   }
 
-  recenter() {
-    const center = this.center();
-    if (!center || !this.map) return;
+  async recenter() {
+    if (!this.map) return;
     if (this.view() !== 'map') this.view.set('map');
-    this.map.setView([center.lat, center.lng], 15);
     this.refreshMapSize();
+    // Ask the OS again on purpose: this is the user action that may produce
+    // the permission dialog when it was dismissed or never shown.
+    await this.locateMe();
   }
 
   toggleMapStyle() {

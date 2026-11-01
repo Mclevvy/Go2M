@@ -4,8 +4,36 @@ import { provideRouter } from '@angular/router';
 
 import { HomePage } from './home.page';
 import { AuthService } from '../services/auth.service';
-import { LocationService } from '../services/location.service';
+import { DEFAULT_CENTER, LocationService } from '../services/location.service';
 import { RestaurantService } from '../services/restaurant.service';
+
+// Leaflet only matters here for "did the map get created"; a handful of
+// chainable stubs keeps the test independent of the browser layout engine.
+const leaflet = vi.hoisted(() => {
+  const layer = () => {
+    const l: any = {};
+    for (const k of ['addTo', 'bindTooltip', 'unbindTooltip', 'on', 'clearLayers', 'setLatLng']) l[k] = () => l;
+    return l;
+  };
+  const map: any = {
+    attributionControl: { setPrefix: () => undefined },
+    invalidateSize: () => undefined,
+    remove: () => undefined,
+    removeLayer: () => undefined,
+    getContainer: () => null,
+  };
+  map.setView = () => map;
+  return { map, layer, createMap: vi.fn(() => map) };
+});
+
+vi.mock('leaflet', () => ({
+  map: leaflet.createMap,
+  tileLayer: () => leaflet.layer(),
+  layerGroup: () => leaflet.layer(),
+  circleMarker: () => leaflet.layer(),
+  divIcon: () => ({}),
+  marker: () => leaflet.layer(),
+}));
 
 const authStub = () => ({
   user: signal(null),
@@ -161,5 +189,37 @@ describe('HomePage', () => {
     (page as any).applyFilters();
 
     expect(page.openCount()).toBe(1);
+  });
+
+  it('keeps the newest nearby response when an older one lands last', async () => {
+    const svc = TestBed.inject(RestaurantService);
+    const resolvers: Array<(v: unknown) => void> = [];
+    (svc as any).getNearby = () => new Promise(r => resolvers.push(r));
+
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    page.center.set({ lat: 1, lng: 1 });
+    const first = (page as any).refresh();
+    page.center.set({ lat: 2, lng: 2 });
+    const second = (page as any).refresh();
+
+    resolvers[1]([place({ id: 'new' })]);
+    resolvers[0]([place({ id: 'old' })]);
+    await Promise.all([first, second]);
+
+    expect(page.shown().map(p => p.id)).toEqual(['new']);
+  });
+
+  it('paints the map before the OS answers the location request', async () => {    // Real bug: a permission promise that never settles left the map blank.
+    const loc = TestBed.inject(LocationService);
+    (loc as any).getPosition = () => new Promise(() => {});
+
+    const fixture = TestBed.createComponent(HomePage);
+    const page = fixture.componentInstance;
+    page.mapEl = { nativeElement: fixture.nativeElement.querySelector('#map') };
+
+    await (page as any).start();
+
+    expect(leaflet.createMap).toHaveBeenCalled();
+    expect(page.center()).toEqual(DEFAULT_CENTER);
   });
 });

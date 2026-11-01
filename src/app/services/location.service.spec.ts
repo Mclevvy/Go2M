@@ -95,6 +95,28 @@ describe('LocationService', () => {
     expect(mocks.getCurrentPosition).toHaveBeenCalledTimes(3);
   });
 
+  it('reads a fix once when the native permission is granted', async () => {
+    mocks.isNative = true;
+    mocks.requestPermissions.mockResolvedValue({ location: 'granted', coarseLocation: 'granted' });
+    mocks.getCurrentPosition.mockResolvedValue(fix(14.1, 121.2, 12));
+    expect(await (await newService()).getPosition()).toEqual({ lat: 14.1, lng: 121.2, accuracy: 12 });
+    expect(mocks.requestPermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back instead of hanging when the native permission prompt never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.isNative = true;
+      mocks.requestPermissions.mockReturnValue(new Promise(() => {}));
+      const pending = (await newService()).getPosition();
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(pending).resolves.toEqual({ ...CALAPAN, fallback: true });
+      expect(mocks.getCurrentPosition).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('falls back to Calapan when the native permission is denied', async () => {
     mocks.isNative = true;
     mocks.requestPermissions.mockResolvedValue({ location: 'denied', coarseLocation: 'denied' });
