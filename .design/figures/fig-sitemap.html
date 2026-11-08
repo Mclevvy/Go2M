@@ -1,0 +1,146 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1380px;height:1040px;overflow:hidden}
+body{background:#fff;color:#111;font-family:"Segoe UI",system-ui,sans-serif;position:relative}
+
+.node{position:absolute;background:#fff;border:2px solid #111;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.path{font-size:22px;font-weight:700;letter-spacing:.01em}
+.sub{font-size:15px;color:#717171;margin-top:2px}
+.vline{position:absolute;width:3px;background:#111}
+.hline{position:absolute;height:3px;background:#111}
+
+.band{position:absolute;border:2px solid #c9c4bf;border-radius:14px;background:#fcfbfa}
+.bhead{position:absolute;border-radius:8px;background:#111;color:#fff;font-size:18px;letter-spacing:.14em;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.bhead small{font-size:14px;letter-spacing:.04em;font-weight:400;color:#c9c4bf}
+.glabel{position:absolute;font-size:14px;letter-spacing:.16em;color:#8a8178;font-weight:700}
+
+.row{position:absolute;height:42px;border-bottom:1px solid #ece8e4;display:flex;align-items:center;gap:12px;font-size:22px}
+.row b{font-weight:700;white-space:nowrap}
+.row span{color:#717171;font-size:16px}
+.row.last{border-bottom:none}
+
+.chip{display:inline-block;border:1.5px dashed #8a8178;border-radius:999px;padding:1px 9px;font-size:14px;color:#555;letter-spacing:.02em;white-space:nowrap;line-height:20px}
+.tab{display:inline-block;border-radius:999px;padding:1px 9px;font-size:14px;font-weight:700;letter-spacing:.08em;background:rgba(218,41,28,.1);color:#a3201a;line-height:20px;white-space:nowrap}
+.tab.def{background:#ffc72c;color:#111}
+
+.card{position:absolute;background:#fff;border:1px solid #c9c4bf;border-radius:10px;padding:10px 14px}
+.card .path{font-size:20px}
+.card .note{font-size:14px;color:#717171;line-height:1.25;margin-top:3px}
+.card .line{display:flex;align-items:center;gap:8px}
+
+.legend{position:absolute;left:110px;top:1018px;font-size:13px;color:#8a8178}
+.redir{display:inline-block;border:1px solid #c9c4bf;border-radius:999px;padding:5px 12px;font-size:18px;color:#333;background:#fff;white-space:nowrap}
+.roletext{position:absolute;left:126px;width:320px;font-size:17px;line-height:1.35;color:#333}
+</style></head><body>
+
+<!-- root -->
+<div class="node" style="left:705px;top:18px;width:340px;height:58px">
+  <div class="path">/</div>
+  <div class="sub">root redirect &rarr; /tabs</div>
+</div>
+<div class="vline" style="left:873px;top:76px;height:34px"></div>
+<div class="hline" style="left:284px;top:110px;width:592px"></div>
+<div class="vline" style="left:284px;top:110px;height:30px"></div>
+<div class="vline" style="left:873px;top:110px;height:30px"></div>
+
+<!-- public / guest -->
+<div class="band" style="left:110px;top:140px;width:350px;height:202px"></div>
+<div class="bhead" style="left:110px;top:140px;width:350px;height:42px">PUBLIC ROUTES</div>
+
+<div class="card" style="left:126px;top:196px;width:318px;height:62px">
+  <div class="line"><span class="path">/login</span><span class="chip">guestGuard</span></div>
+  <div class="note">sign in &middot; register &middot; Google</div>
+</div>
+<div class="card" style="left:126px;top:268px;width:318px;height:58px">
+  <div class="path">/reset-password</div>
+  <div class="note">password reset from sign-in</div>
+</div>
+
+<!-- tab bar by role -->
+<div class="band" style="left:110px;top:360px;width:350px;height:240px"></div>
+<div class="bhead" style="left:110px;top:360px;width:350px;height:42px">TAB BAR BY ROLE</div>
+
+<div class="glabel" style="left:126px;top:414px;color:#a3201a">CUSTOMER</div>
+<div class="roletext" style="top:436px">Home &middot; Saved &middot; Reservations &middot; Account</div>
+
+<div class="glabel" style="left:126px;top:496px;color:#a3201a">OWNER</div>
+<div class="roletext" style="top:518px">Home &middot; Manage &middot; Reservations &middot; Account</div>
+
+<div style="position:absolute;left:126px;top:572px;font-size:13px;color:#8a8178">Home is /tabs/discover</div>
+
+<!-- /tabs shell -->
+<div class="band" style="left:480px;top:140px;width:790px;height:464px"></div>
+<div class="bhead" style="left:480px;top:140px;width:790px;height:42px">/tabs<small>AUTHENTICATED SHELL &middot; authGuard</small></div>
+
+<div class="glabel" style="left:496px;top:196px">TAB ROUTES</div>
+
+<div class="row" style="left:496px;top:218px;width:758px">
+  <b>/tabs/discover</b><span class="tab">HOME</span><span class="tab def">DEFAULT</span><span>list + map &middot; search &middot; filters</span>
+</div>
+<div class="row" style="left:496px;top:260px;width:758px">
+  <b>/tabs/saved</b><span class="tab">SAVED</span><span>saved places and dishes</span>
+</div>
+<div class="row" style="left:496px;top:302px;width:758px">
+  <b>/tabs/manage</b><span class="tab">MANAGE</span><span class="chip">restaurantGuard</span><span>owner dashboard</span>
+</div>
+<div class="row" style="left:496px;top:344px;width:758px">
+  <b>/tabs/reservations</b><span class="tab">RESERVATIONS</span><span>bookings or incoming requests</span>
+</div>
+<div class="row" style="left:496px;top:386px;width:758px">
+  <b>/tabs/account</b><span class="tab">ACCOUNT</span><span>profile</span>
+</div>
+
+<div class="glabel" style="left:496px;top:442px">SIBLING PAGES &mdash; NO TAB OF THEIR OWN</div>
+
+<div class="row" style="left:496px;top:464px;width:758px">
+  <b>/tabs/place/:id</b><span>restaurant details &middot; bottom bar kept</span>
+</div>
+<div class="row" style="left:496px;top:506px;width:758px">
+  <b>/tabs/messages</b><span>thread list</span>
+</div>
+<div class="row last" style="left:496px;top:548px;width:758px">
+  <b>/tabs/messages/:conversationId</b><span>chat &middot; read receipts</span>
+</div>
+
+<!-- top-level pages -->
+<div class="band" style="left:110px;top:640px;width:1160px;height:250px"></div>
+<div class="bhead" style="left:110px;top:640px;width:1160px;height:42px">TOP-LEVEL PAGES<small>siblings of /tabs &middot; authGuard</small></div>
+
+<div class="card" style="left:126px;top:696px;width:274px;height:84px">
+  <div class="path">/welcome</div><div class="note">onboarding &middot; then /preferences</div>
+</div>
+<div class="card" style="left:412px;top:696px;width:274px;height:84px">
+  <div class="path">/preferences</div><div class="note">cravings &middot; price &middot; distance &middot; open-now</div>
+</div>
+<div class="card" style="left:698px;top:696px;width:274px;height:84px">
+  <div class="path">/decide</div><div class="note">help me decide</div>
+</div>
+<div class="card" style="left:984px;top:696px;width:274px;height:84px">
+  <div class="path">/notifications</div><div class="note">inbox &middot; deep links to routes</div>
+</div>
+<div class="card" style="left:126px;top:792px;width:274px;height:84px">
+  <div class="path">/my-reviews</div><div class="note">the customer's review list</div>
+</div>
+<div class="card" style="left:412px;top:792px;width:274px;height:84px">
+  <div class="path">/settings</div><div class="note">account and app settings</div>
+</div>
+<div class="card" style="left:698px;top:792px;width:274px;height:84px">
+  <div class="line"><span class="path">/admin</span><span class="chip">adminGuard</span></div>
+  <div class="note">admin console</div>
+</div>
+
+<!-- redirects -->
+<div class="band" style="left:110px;top:908px;width:1160px;height:102px"></div>
+<div class="bhead" style="left:110px;top:908px;width:1160px;height:42px">REDIRECTS &amp; FALLBACK<small>old links keep working</small></div>
+
+<div style="position:absolute;left:126px;top:960px;display:flex;gap:14px">
+  <span class="redir">/home &rarr; /tabs/discover</span>
+  <span class="redir">/dashboard &rarr; /tabs/manage</span>
+  <span class="redir">/place/:id &rarr; /tabs/place/:id</span>
+  <span class="redir">/ and unknown (**) &rarr; /tabs</span>
+</div>
+
+<div class="legend">dashed pill = route guard &middot; red pill = tab label &middot; solid pill = redirect</div>
+
+</body></html>

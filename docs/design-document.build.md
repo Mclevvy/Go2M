@@ -108,7 +108,9 @@ To discuss the scope of the study, the following are the system's features:
 
 ## SITEMAP
 
-The routes (from `src/​app/​app.routes.ts`) form an authenticated `/​tabs` shell plus standalone pages; the tab bar adapts by role (customers: Home, Saved, Reservations, Account; owners: Home, Manage, Reservations, Account).
+The routes (from `src/​app/​app.routes.ts`) form an authenticated `/​tabs` shell plus standalone pages; the tab bar adapts by role (customers: Home, Saved, Reservations, Account; owners: Home, Manage, Reservations, Account). Figure 1 draws the route tree.
+
+![Figure 1: Go2M Site Map](figures/fig-sitemap.png){width=6.3in}
 
 - `/​login` — authentication (guest-only)
 - `/​tabs/​discover` — discovery (list + map, search, filters); default tab
@@ -123,17 +125,17 @@ The routes (from `src/​app/​app.routes.ts`) form an authenticated `/​tabs`
 
 ## WIREFRAME
 
-![Figure 1: Discover Home — wireframe](figures/fig1-discover.png){width=6.2in}
+![Figure 2: Discover Home — wireframe](figures/fig1-discover.png){width=6.2in}
 
-A search bar sits on top, followed by scrolling craving categories and filter controls (price, distance, open-now). The body holds a ranked list of restaurant cards (cover photo, open/closed state, rating, distance) or, toggled, a Leaflet map with numbered markers for every visible listing; the bottom bar offers Home, Saved, Reservations, and Account. Figure 1 shows both modes side by side at their shared scroll position.
+A search bar sits on top, followed by scrolling craving categories and filter controls (price, distance, open-now). The body holds a ranked list of restaurant cards (cover photo, open/closed state, rating, distance) or, toggled, a Leaflet map with numbered markers for every visible listing; the bottom bar offers Home, Saved, Reservations, and Account. Figure 2 shows both modes side by side at their shared scroll position.
 
-![Figure 2: Place Details and Reviews — wireframe](figures/fig2-place.png){width=3.0in}
+![Figure 3: Place Details and Reviews — wireframe](figures/fig2-place.png){width=3.0in}
 
-The screen opens with the cover photo and identity row (logo, name, status, rating), quick actions (save, share, message, reserve), the info block (address, hours, contact, pin map), the menu by category, promotions, and reviews. Review cards show stars, optional aspect scores, tag chips, up to six photos, and the owner's reply; a floating action opens the composer. Figure 2 sketches the full scroll with the composer sheet raised.
+The screen opens with the cover photo and identity row (logo, name, status, rating), quick actions (save, share, message, reserve), the info block (address, hours, contact, pin map), the menu by category, promotions, and reviews. Review cards show stars, optional aspect scores, tag chips, up to six photos, and the owner's reply; a floating action opens the composer. Figure 3 sketches the full scroll with the composer sheet raised.
 
-![Figure 3: Owner Dashboard — wireframe](figures/fig3-owner.png){width=6.2in}
+![Figure 4: Owner Dashboard — wireframe](figures/fig3-owner.png){width=6.2in}
 
-The Manage screen is segmented into Listing (editable profile form over a pin-picker map), Menu (items grouped by category with an add form), Reservations (requests with approve/decline/complete), and Stats (daily views, saves, promotion composer). Figure 3 lays out the four segments with the listing form dominant.
+The Manage screen is segmented into Listing (editable profile form over a pin-picker map), Menu (items grouped by category with an add form), Reservations (requests with approve/decline/complete), and Stats (daily views, saves, promotion composer). Figure 4 lays out the four segments with the listing form dominant.
 
 ## VISUAL DESIGN ELEMENTS
 
@@ -162,7 +164,7 @@ Light mode is flat white with near-black ink and two brand colors: red `#da291c`
 
 ## CONCEPTUAL FRAMEWORK
 
-![Figure 4: Conceptual Framework](figures/fig4-framework.png){width=6.3in}
+![Figure 5: Conceptual Framework](figures/fig4-framework.png){width=6.3in}
 
 The framework reads as Input → Process → Output.
 
@@ -174,7 +176,7 @@ The framework reads as Input → Process → Output.
 
 ## PROGRAM FLOWCHART
 
-![Figure 5: Program Flowchart](figures/fig5-flowchart.png){width=5.2in}
+![Figure 6: Program Flowchart](figures/fig5-flowchart.png){width=5.2in}
 
 Execution starts at the root route, which redirects to `/​tabs` behind `authGuard`: an unauthenticated visitor is routed to `/​login` (guest-only, with a password-reset branch) until Firebase Authentication returns a uid. The flow then branches by role: a customer enters `/​tabs/​discover` — optionally through `/​welcome` (onboarding → `/​preferences`) and `/​decide` — while an owner enters `/​tabs/​manage` (re-enforced by `restaurantGuard`). From Discover the customer opens `/​tabs/​place/​{id}`, which sub-branches to save, review (compose/edit with revision archive), reserve (validated against hours, booking window, and slot bounds), message, or report; parallel surfaces cover Saved, Reservations, Messages, Notifications, and Account, and every notification or push link deep-links back to its tab. The owner's Manage flow loops through listing edit → menu CRUD → reservation answering → promotion announce (exiting to the Worker) → stats review, and the admin flow passes `adminGuard` into `/​admin`, looping through its moderation queues. Each loop returns to its tab; account deletion completes with cleanup of owned documents.
 
@@ -233,43 +235,55 @@ The interface is mobile-first Ionic: a per-page toolbar (`IonHeader`/`IonToolbar
 
 ## SCREENSHOTS OF FINAL PROJECT
 
-All screenshots are to be captured from the installed Android build (`com.go2m.app`).
+All screenshots were captured from the installed Android build (`com.go2m.app`).
 
-**Figure 6: Login Screen** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
+![Figure 7: Login Screen](figures/fig-login.png){width=3.0in}
+
 Email/password and Google sign-in with registration and password-reset links; the guest-only guard yields Discover on success.
 
-**Figure 7: Welcome and Preferences** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
+![Figure 8: Welcome and Preferences](figures/fig-welcome.png){width=6.0in}
+
 Onboarding feeding `/​preferences`, where cravings, maximum price, maximum distance, and open-now are set for Discover.
 
-**Figure 8: Discover — List Mode** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-Search bar, category tiles, filter chips, and ranked cards with open state, rating, and distance.
+![Figure 9: Discover — List Mode](figures/fig-discover-list.png){width=3.0in}
 
-**Figure 9: Discover — Map Mode** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-The same results as a Leaflet map with OpenStreetMap tiles and numbered markers.
+Search bar, the category rail, the Open now shelf, and ranked place cards with distance, rating, and open state.
 
-**Figure 10: Restaurant Details** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-Cover photo, identity row, quick actions, hours and pin, menu by category, promotions.
+![Figure 10: Discover — Map Mode](figures/fig-discover-map.png){width=3.0in}
 
-**Figure 11: Review Composer** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-Stars, the three optional aspect scorers, tag chips, comment, and the six-photo attach sheet.
+The same results on the inline Leaflet map, drawn over satellite tiles with place-logo markers.
 
-**Figure 12: Reserve Table Sheet** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
+![Figure 11: Restaurant Details](figures/fig-place.png){width=3.0in}
+
+Cover photo, identity row, quick actions, and the start of the categorized menu.
+
+![Figure 12: Review Composer](figures/fig-review.png){width=3.0in}
+
+Stars, the three optional aspect scorers, tag chips, comment, photo attachment, and the post action.
+
+![Figure 13: Reserve Table Sheet](figures/fig-reserve.png){width=3.0in}
+
 Date/time pickers, party size (1–20), contact, note, and the shared validation messages.
 
-**Figure 13: Reservations Tab** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-Role-aware: customer bookings with status chips and cancel; the owner queue with approve/decline/complete.
+![Figure 14: Reservations Tab](figures/fig-reservations.png){width=3.0in}
 
-**Figure 14: Messages and Chat** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-Thread list with last-message previews and an open conversation with read receipts.
+Role-aware customer bookings with restaurant, slot, guest count, status text, and cancel. The owner's approve/decline queue is shown in Figure 17.
 
-**Figure 15: Notifications Inbox** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
+![Figure 15: Messages and Chat](figures/fig-messages.png){width=6.0in}
+
+Thread list with last-message previews and an open conversation with message bubbles and timestamps.
+
+![Figure 16: Notifications Inbox](figures/fig-notifications.png){width=3.0in}
+
 The inbox with kind icons (review, reply, message, reservation, promotion), unread markers, and deep links.
 
-**Figure 16: Owner Dashboard** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-Listing form with pin picker, menu editor, reservation queue, stats cards, promotion composer.
+![Figure 17: Owner Dashboard](figures/fig-owner.png){width=6.0in}
 
-**Figure 17: Admin Console** — [SCREENSHOT PLACEHOLDER: capture from the installed Android build]
-The `/​admin` segments — dashboard, users, restaurants, reports, reviews with revisions, categories, system — with a pending listing or open report under moderation.
+Performance cards with the 7-day views chart and profile strength, beside the reservation queue with approve/decline.
+
+![Figure 18: Admin Console](figures/fig-admin.png){width=3.0in}
+
+The `/​admin` segments — dashboard, users, restaurants, reports, reviews with revisions, categories, system — with a pending listing under moderation.
 
 ## PROGRAM LISTING
 
