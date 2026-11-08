@@ -1,9 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
   checkActionCode, confirmPasswordReset, createUserWithEmailAndPassword, EmailAuthProvider,
-  onAuthStateChanged, reauthenticateWithCredential, reload, sendPasswordResetEmail,
-  signInWithEmailAndPassword, signOut, updatePassword, updateProfile, User,
+  GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, reload,
+  sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signInWithPopup,
+  signOut, updatePassword, updateProfile, User,
 } from 'firebase/auth';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import { Capacitor } from '@capacitor/core';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { Role } from '../models/place.model';
@@ -129,6 +132,30 @@ export class AuthService {
   }
 
   /**
+   * Google sign-in. The browser uses the Firebase popup; Android signs in with
+   * the native plugin and then exchanges its ID token for a JS-SDK credential,
+   * because Firestore rules read the JS session, not the native one.
+   */
+  async loginWithGoogle(): Promise<Role | null> {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const result = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = result.credential?.idToken;
+        if (!idToken) throw Object.assign(new Error('GOOGLE_NO_TOKEN'), { code: 'GOOGLE_NO_TOKEN' });
+        const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+        return await this.loadProfile(cred.user.uid);
+      } catch (e) {
+        // A successful native sign-in minus a failed exchange would otherwise
+        // leave the previous account live for the next Google tap.
+        await FirebaseAuthentication.signOut().catch(() => undefined);
+        throw e;
+      }
+    }
+    const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+    return this.loadProfile(cred.user.uid);
+  }
+
+  /**
    * Fresh Firebase ID token for Worker calls. Null when signed out or the
    * refresh fails — callers skip the push, never the inbox write.
    */
@@ -203,6 +230,11 @@ export class AuthService {
         this.push.logout(uid).catch(() => undefined),
         new Promise<void>(resolve => setTimeout(resolve, 2000)),
       ]);
+    }
+    // Clear the plugin's native session too, or the next Google tap can silently
+    // reuse the previous account.
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut().catch(() => undefined);
     }
     await signOut(auth);
     this.role.set(null);

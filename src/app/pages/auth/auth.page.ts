@@ -26,9 +26,18 @@ const ERRORS: Record<string, string> = {
   'auth/unauthorized-domain':
     'This address is not allowed by Firebase. Add it under Authentication → Settings → Authorized domains, then retry.',
   'auth/operation-not-allowed':
-    'Email/password sign-in is switched off. Enable it in Firebase console → Authentication → Sign-in method.',
+    'This sign-in method is switched off. Enable it in Firebase console → Authentication → Sign-in method.',
   'auth/internal-error': 'Firebase had an internal error. Try again in a moment.',
   'auth/requires-recent-login': 'Please log in again.',
+  'auth/account-exists-with-different-credential':
+    'That email already uses a password. Log in with your password instead.',
+  'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
+  'auth/cancelled-popup-request': 'Google sign-in was cancelled.',
+  'auth/popup-blocked': 'Your browser blocked the Google popup. Allow popups for this site and try again.',
+  GOOGLE_NO_TOKEN: 'Google did not return an ID token. Try again.',
+  'google/cancelled': 'Google sign-in was cancelled.',
+  'google/misconfigured':
+    'Google sign-in is not set up for this app build. Add its SHA-1 fingerprint in the Firebase console, then download google-services.json again.',
 
   // Firestore
   'permission-denied':
@@ -61,6 +70,7 @@ export class AuthPage {
   readonly password = signal('');
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly googleBusy = signal(false);
 
   readonly auth = inject(AuthService);
   readonly passwordAutocomplete = computed<PasswordAutocomplete>(() =>
@@ -97,8 +107,22 @@ export class AuthPage {
     }
   }
 
+  async googleSignIn() {
+    if (this.busy() || this.googleBusy()) return;
+    this.error.set('');
+    this.googleBusy.set(true);
+    try {
+      await this.auth.loginWithGoogle();
+      await this.finish();
+    } catch (e: any) {
+      this.report(e);
+    } finally {
+      this.googleBusy.set(false);
+    }
+  }
+
   async submit() {
-    if (this.busy()) return;
+    if (this.busy() || this.googleBusy()) return;
 
     const email = this.email().trim();
     if (!email || !this.password()) {
@@ -134,8 +158,17 @@ export class AuthPage {
   }
 
   private report(e: any) {
-    console.error('[auth]', e?.code ?? e?.message ?? e, e);
-    const known = ERRORS[e?.code] ?? ERRORS[e?.message];
-    this.error.set(known ? `${known} (${e?.code ?? e?.message})` : `Something went wrong: ${e?.code ?? e?.message ?? 'unknown error'}`);
+    console.error('[auth]', e?.code ?? e?.message ?? e);
+    // The native Google plugin rejects with a raw exception message and no code.
+    const code: string = e?.code ?? e?.message ?? '';
+    const key = ERRORS[code]
+      ? code
+      : /cancel/i.test(code)
+        ? 'google/cancelled'
+        : /DEVELOPER_ERROR|matching credential/i.test(code)
+          ? 'google/misconfigured'
+          : code;
+    const known = ERRORS[key];
+    this.error.set(known ? `${known} (${code})` : `Something went wrong: ${code || 'unknown error'}`);
   }
 }

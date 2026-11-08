@@ -24,6 +24,13 @@ npm run lint    # ng lint (angular-eslint)
 - `src/environments/environment.ts` (replaced by `environment.prod.ts` at build time via `fileReplacements`) holds the public Firebase web config. The API key is public by design — the client boundary is `firestore.rules`, not key secrecy.
 - `android/app/google-services.json` is required for Android builds. It is gitignored (`android/.gitignore`), so a fresh clone must be given the file before `npx cap sync android` / Gradle builds work.
 
+### Google sign-in
+
+1. Firebase console → Authentication → Sign-in method → enable Google.
+2. Android needs its own Android OAuth client for package `com.go2m.app`: run `android\gradlew.bat signingReport` (Windows) or `./gradlew signingReport`, add the debug SHA-1 it prints to the Firebase project settings, then re-download `android/app/google-services.json` so it contains the Android client. Without this, native sign-in fails with a configuration error.
+3. Native setup lives in `capacitor.config.ts` (`plugins.FirebaseAuthentication.providers: ['google.com']`) and `android/variables.gradle` (`rgcfaIncludeGoogle = true`, `androidxCredentialsVersion = '1.3.0'`); run `npx cap sync android` after changing them.
+4. The browser signs in via the Firebase popup; Android signs in with the native plugin and exchanges the ID token for a JS SDK session so Firestore rules apply. Logout clears both sessions. An existing password account with the same email is not auto-linked — the app shows an error instead.
+
 ## Firestore deploy order (mandatory)
 
 Deploy in this sequence:

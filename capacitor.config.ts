@@ -1,3 +1,5 @@
+/// <reference types="@capacitor-firebase/authentication" />
+
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
@@ -10,6 +12,9 @@ const config: CapacitorConfig = {
       launchAutoHide: true,
       backgroundColor: '#DA291C',
       showSpinner: false,
+    },
+    FirebaseAuthentication: {
+      providers: ['google.com'],
     },
   },
 };

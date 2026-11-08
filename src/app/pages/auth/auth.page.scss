@@ -122,6 +122,39 @@ ion-content.auth {
     background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
     animation: auth-sheen 1.2s ease-in-out infinite;
   }
+
+  .or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    color: var(--ion-color-medium);
+    font-size: 13px;
+
+    &::before,
+    &::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(122, 16, 16, 0.16);
+    }
+  }
+
+  /* Google's mark keeps its brand colors, so the label and border carry the theme. */
+  .google-btn {
+    --border-color: rgba(43, 33, 24, 0.26);
+    --color: var(--ion-text-color);
+    margin-top: 10px;
+    font-weight: 600;
+    text-transform: none;
+
+    .g-icon {
+      width: 18px;
+      height: 18px;
+      margin-inline-end: 8px;
+      flex: none;
+    }
+  }
 }
 
 /* Dark mode: .card above hardcodes a near-white surface and the fill above a
@@ -139,6 +172,15 @@ ion-content.auth {
   --color: var(--ion-text-color);
   --placeholder-color: var(--ion-color-medium);
   caret-color: var(--ion-color-primary);
+}
+
+:host-context(.ion-palette-dark) .card .google-btn {
+  --border-color: var(--ion-color-medium);
+}
+
+:host-context(.ion-palette-dark) .card .or::before,
+:host-context(.ion-palette-dark) .card .or::after {
+  background: var(--ion-color-medium);
 }
 
 .label {
