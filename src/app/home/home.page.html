@@ -143,7 +143,11 @@
         <ion-icon slot="icon-only" name="layers-outline"></ion-icon>
       </ion-button>
       <ion-button class="recenter" size="small" shape="round" color="light" (click)="recenter()" aria-label="Recenter">
-        <ion-icon slot="icon-only" name="locate"></ion-icon>
+        @if (locating()) {
+          <ion-spinner slot="icon-only" name="dots" color="medium"></ion-spinner>
+        } @else {
+          <ion-icon slot="icon-only" name="locate"></ion-icon>
+        }
       </ion-button>
     </div>
 

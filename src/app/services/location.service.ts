@@ -3,10 +3,10 @@ import { Capacitor } from '@capacitor/core';
 import { Geolocation, Position } from '@capacitor/geolocation';
 import { Coords } from '../models/place.model';
 
-// Fallback if the user denies location: Calapan City, Oriental Mindoro.
-// `fallback` travels with the constant so every caller of it can tell the
-// hardcoded centre from a real reading.
-export const DEFAULT_CENTER: Coords = { lat: 13.3117, lng: 121.4478, fallback: true };
+// Fallback if the user denies location or the device has no fix: Calapan City
+// proper. `fallback` travels with the constant so every caller of it can tell
+// the hardcoded centre from a real reading.
+export const DEFAULT_CENTER: Coords = { lat: 13.4146, lng: 121.1795, fallback: true };
 
 // The first OS fix is often a coarse network guess, so re-read before trusting it.
 const MAX_ATTEMPTS = 3;

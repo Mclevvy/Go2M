@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonSearchbar, IonLabel, IonSegment,
   IonSegmentButton, IonButton, IonButtons, IonIcon, IonSelect, IonModal, IonRange,
-  IonSelectOption, IonToggle, IonRefresher, IonRefresherContent, type RefresherEventDetail,
+  IonSelectOption, IonToggle, IonRefresher, IonRefresherContent, IonSpinner, type RefresherEventDetail,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
@@ -37,7 +37,7 @@ type ViewKey = 'map' | 'list';
     NgTemplateOutlet,
     IonHeader, IonToolbar, IonTitle, IonContent, IonSearchbar, IonLabel, IonSegment,
     IonSegmentButton, IonButton, IonButtons, IonIcon, IonSelect, IonModal, IonRange,
-    IonSelectOption, IonToggle, IonRefresher, IonRefresherContent, LoaderComponent,
+    IonSelectOption, IonToggle, IonRefresher, IonRefresherContent, IonSpinner, LoaderComponent,
   ],
 })
 export class HomePage {
@@ -84,6 +84,8 @@ export class HomePage {
   readonly filtersOpen = signal(false);
   readonly term = signal('');
   readonly loading = signal(true);
+  /** True while a locate tap is still waiting on a fresh OS fix. */
+  readonly locating = signal(false);
   readonly error = signal('');
   readonly foodMatches = signal<ReadonlySet<string>>(new Set());
   readonly menus = signal<Record<string, MenuItem[]>>({});
@@ -276,7 +278,7 @@ export class HomePage {
     this.markFix(center);
     await this.refresh();
     if (center.fallback && !this.error()) {
-      this.error.set('Showing Calapan. Turn on Location and allow access, then tap the locate button.');
+      this.error.set('Showing Calapan. No location fix yet — check Location access, then tap locate.');
     }
   }
 
@@ -285,8 +287,12 @@ export class HomePage {
     if (!this.youMarker) return;
     this.youMarker.setLatLng([center.lat, center.lng]);
     if (center.fallback) {
+      // No fix: keep the dot out of sight rather than parking a fake "you"
+      // dot on the fallback centre.
       this.youMarker.unbindTooltip();
+      this.youMarker.setStyle({ opacity: 0, fillOpacity: 0 });
     } else {
+      this.youMarker.setStyle({ opacity: 1, fillOpacity: 1 });
       this.youMarker.bindTooltip('You are here');
     }
   }
@@ -432,9 +438,19 @@ export class HomePage {
     if (!this.map) return;
     if (this.view() !== 'map') this.view.set('map');
     this.refreshMapSize();
+    // Snap to the last known centre first: a fix can take 30s on a device
+    // with no GPS, and a button that sits still that long reads as dead.
+    const known = this.center();
+    if (known) this.map.setView([known.lat, known.lng], 15);
+    if (this.locating()) return;
     // Ask the OS again on purpose: this is the user action that may produce
     // the permission dialog when it was dismissed or never shown.
-    await this.locateMe();
+    this.locating.set(true);
+    try {
+      await this.locateMe();
+    } finally {
+      this.locating.set(false);
+    }
   }
 
   toggleMapStyle() {

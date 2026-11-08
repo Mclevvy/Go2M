@@ -222,4 +222,18 @@ describe('HomePage', () => {
     expect(leaflet.createMap).toHaveBeenCalled();
     expect(page.center()).toEqual(DEFAULT_CENTER);
   });
+
+  it('recenters to the known centre before the OS answers', () => {
+    const page = TestBed.createComponent(HomePage).componentInstance;
+    const setView = vi.fn();
+    (page as any).map = { setView, invalidateSize: () => undefined };
+    page.center.set({ lat: 13.4146, lng: 121.1795, fallback: true });
+    // A device with no GPS never answers, so the tap itself must move the map.
+    (page as any).loc = { getPosition: () => new Promise(() => {}) };
+
+    void page.recenter();
+
+    expect(setView).toHaveBeenCalledWith([13.4146, 121.1795], 15);
+    expect(page.locating()).toBe(true);
+  });
 });

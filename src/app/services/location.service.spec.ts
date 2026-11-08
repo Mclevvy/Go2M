@@ -15,7 +15,7 @@ vi.mock('@capacitor/geolocation', () => ({
   },
 }));
 
-const CALAPAN: Coords = { lat: 13.3117, lng: 121.4478 };
+const CALAPAN: Coords = { lat: 13.4146, lng: 121.1795 };
 
 const fix = (lat: number, lng: number, accuracy?: number | null) => ({
   coords: { latitude: lat, longitude: lng, accuracy },
@@ -34,6 +34,17 @@ describe('LocationService', () => {
     mocks.isNative = false;
     mocks.requestPermissions.mockReset();
     mocks.getCurrentPosition.mockReset();
+  });
+
+  it('keeps the fallback inside Calapan City instead of the sea', async () => {
+    const { DEFAULT_CENTER } = await import('./location.service');
+    // Calapan City bounds (OSM relation 15077332). The old 121.4478 sat ~30 km
+    // offshore, so a device with no location fix showed open water.
+    expect(DEFAULT_CENTER.lat).toBeGreaterThan(13.2997);
+    expect(DEFAULT_CENTER.lat).toBeLessThan(13.5627);
+    expect(DEFAULT_CENTER.lng).toBeGreaterThan(121.0978);
+    expect(DEFAULT_CENTER.lng).toBeLessThan(121.3829);
+    expect(DEFAULT_CENTER.fallback).toBe(true);
   });
 
   it('trusts an accurate fix after a single native read', async () => {
