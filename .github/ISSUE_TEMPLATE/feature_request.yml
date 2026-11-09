@@ -1,0 +1,50 @@
+name: Feature request
+description: Propose a product or engineering change.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Non-trivial features start with a design spec in `docs/superpowers/specs/`. Link it if one exists.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or engineering problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The behavior you want, including edge cases and failure modes.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Discovery / home
+        - Restaurant dashboard
+        - Reviews
+        - Reservations
+        - Messaging
+        - Notifications / push
+        - Admin
+        - Firestore rules / data model
+        - Tooling / CI
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true

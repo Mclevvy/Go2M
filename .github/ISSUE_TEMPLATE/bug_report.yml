@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a defect in the app, build pipeline, Firestore rules, or Worker.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste secrets** — service-account JSON, `.dev.vars`, `google-services.json`, or seed credentials.
+        Redact tokens, personal data, and anything from a live user account.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and its impact.
+      placeholder: When I ... the app ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in as ...
+        2. Open ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - Android app (Capacitor)
+        - Web build (ng serve / www)
+        - Cloudflare Worker (workers/push)
+        - Firestore rules or indexes
+        - Build / CI / tooling
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Commit or version
+      description: Output of `git rev-parse --short HEAD`, or the build identifier.
+      placeholder: 43b6055
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Redact tokens, user data, and project secrets.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: This report contains no secrets or personal data.
+          required: true
