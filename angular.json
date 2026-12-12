@@ -65,6 +65,14 @@
             },
             "ci": {
               "progress": false
+            },
+            "test": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.testing.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -85,7 +93,7 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "tsconfig.spec.json",
-            "buildTarget": "::development",
+            "buildTarget": "::test",
             "setupFiles": ["src/test-setup.ts"]
           },
           "configurations": {

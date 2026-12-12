@@ -21,8 +21,15 @@ npm run lint    # ng lint (angular-eslint)
 ## Firebase
 
 - Project id: `go2m-71c83`.
-- `src/environments/environment.ts` (replaced by `environment.prod.ts` at build time via `fileReplacements`) holds the public Firebase web config. The API key is public by design — the client boundary is `firestore.rules`, not key secrecy.
+- `src/environments/environment.ts` (replaced by `environment.prod.ts` at build time via `fileReplacements`) holds the Firebase web config. The web API key is **not** committed: both files ship an empty `apiKey` and the real key is injected by your build/deployment config (see below).
 - `android/app/google-services.json` is required for Android builds. It is gitignored (`android/.gitignore`), so a fresh clone must be given the file before `npx cap sync android` / Gradle builds work.
+
+### Firebase API key (security)
+
+The old Google/Firebase web API key was committed to this repo by mistake and has been removed from `src/environments/environment.ts` and `environment.prod.ts`. Before deploying:
+
+1. **Rotate/restrict the old key** in the Google Cloud console (APIs & Services → Credentials): restrict it to the Firebase/Identity Toolkit APIs and your app's HTTP referrers, or delete it and create a replacement.
+2. **Insert the new key** into the `firebase.apiKey` field in both environment files, or inject it from your deployment/secret config. Never commit the key. `.env*` is gitignored if you use env vars.
 
 ### Google sign-in
 

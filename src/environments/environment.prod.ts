@@ -1,7 +1,8 @@
 export const environment = {
   production: true,
   firebase: {
-    apiKey: 'AIzaSyDfNuwJKCo6qlz2EoUYv07CwHg0af5DuTw',
+    // Firebase web API key removed: set via your build/secret config; see README
+    apiKey: '',
     authDomain: 'go2m-71c83.firebaseapp.com',
     projectId: 'go2m-71c83',
     messagingSenderId: '949670134125',
