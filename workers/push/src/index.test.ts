@@ -147,6 +147,9 @@ const restFields = (data: Record<string, unknown>): Record<string, any> =>
           : { stringValue: v }]),
   );
 
+/** Parses a URL's hostname; '' when it does not parse. Exact-host checks avoid suffix spoofing. */
+const hostOf = (u: string) => { try { return new URL(u).hostname } catch { return '' } };
+
 /** Routes the upstream calls the Worker makes; records what it asked for. */
 function install(options: { devices?: { id: string; token: string }[]; listStatus?: number; deleteStatus?: number; inboxStatus?: number; inbox?: Inbox; send?: (token: string) => { status: number; body: any }; identity?: IdentityFixtures; ack?: AckFixtures; recount?: RecountFixtures; promote?: PromoteFixtures } = {}) {
   const deleted: string[] = [];
@@ -179,7 +182,7 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
         if (typeof fixture === 'number') return json(fixture, { error: { message: 'INTERNAL' } });
         return json(200, { users: fixture === undefined ? [] : [{ photoUrl: fixture }] });
       }
-      if (url.startsWith('https://firestore.googleapis.com')) {
+      if (hostOf(url) === 'firestore.googleapis.com') {
         tokenHeaders.push(init?.headers?.Authorization);
         // POST /promote reads and its single batch write, before the inbox query
         // below so its collection-group query is never parsed as an inbox one.
@@ -313,7 +316,7 @@ function install(options: { devices?: { id: string; token: string }[]; listStatu
           })),
         });
       }
-      if (url.startsWith('https://fcm.googleapis.com')) {
+      if (hostOf(url) === 'fcm.googleapis.com') {
         const message = JSON.parse(init.body).message;
         tokenHeaders.push(init?.headers?.Authorization);
         messages.push(message);
