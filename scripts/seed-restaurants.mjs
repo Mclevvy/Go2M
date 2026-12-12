@@ -4,6 +4,7 @@
 //   node scripts/seed-restaurants.mjs --verify                 checks counts, radius, photo URLs
 // Keys (live/verify only): D:\seed-keys\ with a Firebase service-account *.json
 // and the Supabase service_role key in *.txt or .env (SUPABASE_SERVICE_ROLE_KEY=...).
+import { randomInt } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const ARGS = process.argv.slice(2);
@@ -338,7 +339,7 @@ try {
   if (e?.code !== 'ENOENT') throw e;
 }
 const pwAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-const sharedPw = [...Array(16)].map(() => pwAlphabet[Math.floor(Math.random() * pwAlphabet.length)]).join('');
+const sharedPw = [...Array(16)].map(() => pwAlphabet[randomInt(pwAlphabet.length)]).join('');
 const owners = [];
 const failures = [];
 for (const m of mapping) {
